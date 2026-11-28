@@ -1,0 +1,2243 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="條碼貼紙生成器">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="theme-color" content="#4f46e5">
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%234f46e5'/%3E%3Cpath d='M16 18h4v28h-4zm8 0h2v28h-2zm6 0h6v28h-6zm10 0h2v28h-2zm6 0h4v28h-4z' fill='white'/%3E%3C/svg%3E">
+    <title>批量條碼及二維碼貼紙生成器 (A4 40格滿版與多功能標籤排版系統)</title>
+    <!-- 引入 Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- 引入 JsBarcode (一維條碼生成) -->
+    <script src="https://cdn.jsdelivr.net/npm/jsbarcode@3.11.6/dist/JsBarcode.all.min.js"></script>
+    <!-- 引入 qrcode-generator (QR Code 二維碼生成) -->
+    <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
+    <!-- 引入 jsPDF (用於生成 100% 精準實體毫米尺寸的多頁列印 PDF) -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <!-- 引入 html5-qrcode (用於手機／電腦鏡頭直接掃描條碼) -->
+    <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+    <!-- 引入 Google Fonts: Noto Sans TC 與 JetBrains Mono -->
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Noto+Sans+TC:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Noto Sans TC', -apple-system, BlinkMacSystemFont, sans-serif;
+            background-color: #f1f5f9;
+            color: #0f172a;
+        }
+        .font-mono {
+            font-family: 'JetBrains Mono', monospace;
+        }
+
+        /* 模擬實體紙張容器 */
+        .print-sheet {
+            background: #ffffff;
+            box-shadow: 0 10px 25px -5px rgba(15, 23, 42, 0.14), 0 4px 10px -2px rgba(15, 23, 42, 0.06);
+            margin: 0 auto 24px auto;
+            position: relative;
+            box-sizing: border-box;
+            overflow: hidden;
+        }
+
+        .a4-grid-container {
+            display: grid;
+            box-sizing: border-box;
+        }
+
+        /* 單個貼紙格樣式 */
+        .sticker-cell {
+            box-sizing: border-box;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            text-align: center;
+            overflow: hidden;
+            position: relative;
+            background: #ffffff;
+            padding: 1.4mm 1.8mm;
+        }
+        .sticker-cell.show-cut-line {
+            outline: 1px dashed #cbd5e1;
+            outline-offset: -0.5px;
+        }
+
+        .sticker-inner {
+            width: 100%;
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 0.35mm;
+            overflow: hidden;
+        }
+
+        .sticker-title {
+            font-weight: 700;
+            color: #0f172a;
+            line-height: 1.15;
+            width: 100%;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            flex-shrink: 0;
+        }
+
+        .sticker-graphic-wrap {
+            flex: 1 1 auto;
+            min-height: 0;
+            width: 100%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            overflow: hidden;
+        }
+        .sticker-graphic-wrap svg {
+            max-width: 100%;
+            max-height: 100%;
+            width: auto;
+            height: 100%;
+            display: block;
+        }
+
+        .sticker-code-text {
+            font-family: 'JetBrains Mono', monospace;
+            font-weight: 700;
+            color: #000000;
+            line-height: 1.1;
+            width: 100%;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            flex-shrink: 0;
+        }
+
+        .sticker-sublabel {
+            font-weight: 600;
+            color: #334155;
+            line-height: 1.12;
+            width: 100%;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            flex-shrink: 0;
+        }
+
+        .page-badge {
+            position: absolute;
+            top: 4px;
+            right: 6px;
+            font-size: 10px;
+            background: rgba(79, 70, 229, 0.12);
+            color: #4338ca;
+            padding: 1px 6px;
+            border-radius: 4px;
+            font-weight: 600;
+            pointer-events: none;
+            z-index: 10;
+        }
+
+        /* 專屬列印樣式 */
+        @media print {
+            body {
+                background: #ffffff !important;
+                margin: 0 !important;
+                padding: 0 !important;
+            }
+            .no-print {
+                display: none !important;
+            }
+            #app-layout {
+                display: block !important;
+                height: auto !important;
+                overflow: visible !important;
+            }
+            #preview-wrapper {
+                padding: 0 !important;
+                margin: 0 !important;
+                background: #ffffff !important;
+                overflow: visible !important;
+                display: block !important;
+            }
+            #pages-container {
+                zoom: 1 !important;
+                transform: none !important;
+                padding: 0 !important;
+                margin: 0 !important;
+            }
+            .print-sheet {
+                box-shadow: none !important;
+                margin: 0 !important;
+                page-break-after: always;
+                break-after: page;
+            }
+            .print-sheet:last-child {
+                page-break-after: auto;
+                break-after: auto;
+            }
+            .sticker-cell.show-cut-line {
+                outline: none !important;
+            }
+        }
+
+        /* 自訂捲軸 */
+        .custom-scrollbar::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        .custom-scrollbar::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        .custom-scrollbar::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 999px;
+        }
+    </style>
+    <style id="dynamic-print-page-style">
+        @media print {
+            @page {
+                size: 210mm 297mm;
+                margin: 0mm;
+            }
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+    <!-- 頂部導覽與主要輸出工具列 -->
+    <header class="bg-white border-b border-slate-200 px-3 sm:px-6 py-2.5 sm:py-3 flex flex-wrap items-center justify-between gap-2 sticky top-0 z-30 shadow-xs no-print">
+        <div class="flex items-center gap-2.5">
+            <div class="w-9 h-9 bg-indigo-600 rounded-xl flex items-center justify-center text-white shadow-sm shrink-0">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 10h16M4 14h16M4 18h16"></path>
+                </svg>
+            </div>
+            <div>
+                <h1 class="text-sm sm:text-lg font-bold text-slate-900 leading-tight">批量條碼及二維碼貼紙生成器</h1>
+                <p class="text-[11px] text-slate-500 hidden sm:block">支援逐行獨立條碼編碼 · A4 40格滿版 (52.5×29.7mm) · 尺/英吋尺寸記憶 · 鏡頭掃描</p>
+            </div>
+        </div>
+
+        <div class="flex items-center gap-1.5 sm:gap-2">
+            <span id="capacity-badge" class="hidden md:inline-flex text-xs font-bold px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800">
+                已排 40 張（剛好 1 張 A4）
+            </span>
+            <button type="button" id="btn-print" class="px-2.5 sm:px-3.5 py-2 bg-slate-800 hover:bg-slate-900 text-white text-xs sm:text-sm font-medium rounded-xl transition-colors flex items-center gap-1.5 shadow-xs">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"></path></svg>
+                <span>直接列印</span>
+            </button>
+            <button type="button" id="btn-export-pdf" class="px-3 sm:px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-bold rounded-xl transition-colors flex items-center gap-1.5 shadow-sm">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path></svg>
+                <span class="hidden sm:inline">匯出印刷級 PDF (推薦)</span>
+                <span class="sm:hidden">匯出 PDF</span>
+            </button>
+        </div>
+    </header>
+
+    <!-- 主工作區 -->
+    <div id="app-layout" class="flex-1 flex flex-col lg:flex-row lg:h-[calc(100vh-61px)] pb-14 lg:pb-0 overflow-hidden">
+
+        <!-- 左側控制面板：輸入資料、張數按鈕與排版尺寸設定 -->
+        <aside id="sidebar-panel" class="w-full lg:w-[450px] xl:w-[495px] bg-white border-r border-slate-200 flex flex-col lg:h-full overflow-y-auto custom-scrollbar no-print shrink-0">
+
+            <!-- 區塊 1：輸入條碼／貨品與每款張數 -->
+            <div class="p-3 sm:p-4 border-b border-slate-200">
+                <div class="flex items-center justify-between mb-2">
+                    <h2 class="text-sm font-bold text-slate-800 flex items-center gap-1.5">
+                        <span class="w-5 h-5 rounded-full bg-indigo-100 text-indigo-700 text-xs flex items-center justify-center font-bold">1</span>
+                        輸入條碼、獨立編碼格式與張數
+                    </h2>
+                    <div class="flex items-center gap-2">
+                        <button type="button" id="btn-load-sample" class="text-xs text-indigo-600 hover:text-indigo-800 font-medium">載入範例</button>
+                        <span class="text-slate-300">|</span>
+                        <button type="button" id="btn-clear-all" class="text-xs text-rose-500 hover:text-rose-700 font-medium">清空</button>
+                    </div>
+                </div>
+
+                <!-- 模式分頁切換 -->
+                <div class="flex bg-slate-100 p-1 rounded-lg mb-2.5">
+                    <button type="button" id="tab-rows" class="flex-1 py-1.5 text-xs font-semibold rounded-md bg-white text-indigo-600 shadow-xs transition-all">
+                        逐行＋獨立編碼 (推薦)
+                    </button>
+                    <button type="button" id="tab-text" class="flex-1 py-1.5 text-xs font-medium rounded-md text-slate-600 hover:text-slate-900 transition-all">
+                        文字批量貼上
+                    </button>
+                    <button type="button" id="tab-seq" class="flex-1 py-1.5 text-xs font-medium rounded-md text-slate-600 hover:text-slate-900 transition-all">
+                        連續序號
+                    </button>
+                </div>
+
+                <!-- 手機鏡頭掃描條碼 & 常用模板庫快捷工具列 -->
+                <div class="grid grid-cols-2 gap-1.5 mb-2.5">
+                    <button type="button" id="btn-open-scanner" class="py-1.5 px-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition-colors">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z"></path></svg>
+                        鏡頭掃描條碼
+                    </button>
+                    <button type="button" id="btn-open-templates" class="py-1.5 px-2 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition-colors">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 8h14M5 8a2 2 0 110-4h14a2 2 0 110 4M5 8v10a2 2 0 002 2h10a2 2 0 002-2V8m-9 4h4"></path></svg>
+                        貨品模板庫 (<span id="template-count-badge">0</span>)
+                    </button>
+                </div>
+
+                <!-- 食品／貨品專用：自動日期與保質期推算工具 -->
+                <div class="mb-2.5 p-2 bg-slate-50 border border-slate-200 rounded-lg space-y-1.5">
+                    <div class="flex items-center justify-between">
+                        <span class="text-[11px] font-bold text-slate-700 flex items-center gap-1">
+                            <svg class="w-3.5 h-3.5 text-indigo-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"></path></svg>
+                            到期日／生產日期填入副標題
+                        </span>
+                        <select id="date-format-select" class="text-[10px] bg-white border border-slate-200 rounded px-1.5 py-0.5 text-slate-600">
+                            <option value="YYYY-MM-DD">2026-11-28</option>
+                            <option value="YYYY/MM/DD">2026/11/28</option>
+                            <option value="DD/MM/YYYY">28/11/2026</option>
+                            <option value="YYYYMMDD">20261128</option>
+                        </select>
+                    </div>
+                    <!-- 自訂選擇到期日日曆與前綴 -->
+                    <div class="flex items-center gap-1">
+                        <select id="date-prefix-select" class="text-[11px] bg-white border border-slate-300 rounded px-1.5 py-1 text-slate-700 font-medium shrink-0">
+                            <option value="此日期前最佳: ">此日期前最佳</option>
+                            <option value="食用期限: ">食用期限</option>
+                            <option value="EXP: ">EXP</option>
+                            <option value="生產日期: ">生產日期</option>
+                            <option value="MFG: ">MFG</option>
+                        </select>
+                        <input type="date" id="custom-expiry-date" class="flex-1 min-w-0 text-xs font-mono bg-white border border-slate-300 rounded px-2 py-1 text-slate-800 outline-none focus:ring-2 focus:ring-indigo-500">
+                        <button type="button" id="btn-apply-custom-date" class="text-[11px] px-2.5 py-1 rounded bg-indigo-600 hover:bg-indigo-700 text-white font-bold shrink-0 transition-colors">套用日期</button>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-1">
+                        <button type="button" data-date-action="mfg" class="date-quick-btn text-[11px] px-2 py-0.5 rounded bg-white hover:bg-indigo-50 text-slate-700 hover:text-indigo-700 border border-slate-200 font-medium">生產:今日</button>
+                        <button type="button" data-date-action="exp-7" class="date-quick-btn text-[11px] px-2 py-0.5 rounded bg-white hover:bg-indigo-50 text-slate-700 hover:text-indigo-700 border border-slate-200 font-medium">+7日</button>
+                        <button type="button" data-date-action="exp-30" class="date-quick-btn text-[11px] px-2 py-0.5 rounded bg-white hover:bg-indigo-50 text-slate-700 hover:text-indigo-700 border border-slate-200 font-medium">+30日</button>
+                        <button type="button" data-date-action="exp-180" class="date-quick-btn text-[11px] px-2 py-0.5 rounded bg-white hover:bg-indigo-50 text-slate-700 hover:text-indigo-700 border border-slate-200 font-medium">+6個月</button>
+                        <button type="button" data-date-action="exp-365" class="date-quick-btn text-[11px] px-2 py-0.5 rounded bg-white hover:bg-indigo-50 text-slate-700 hover:text-indigo-700 border border-slate-200 font-medium">+1年</button>
+                    </div>
+                </div>
+
+                <!-- 分頁 A：逐行＋張數＋獨立編碼一體化列表（預設顯示） -->
+                <div id="panel-rows">
+                    <div class="flex flex-wrap items-center justify-between gap-1.5 mb-2 bg-slate-50 px-2.5 py-1.5 rounded-lg border border-slate-200">
+                        <span class="text-[11px] font-medium text-slate-600">全批張數：</span>
+                        <div class="flex items-center gap-1">
+                            <button type="button" data-qty="1" class="bulk-qty-btn text-xs px-2 py-1 rounded bg-white hover:bg-indigo-50 text-slate-700 hover:text-indigo-600 border border-slate-200 font-semibold">1張</button>
+                            <button type="button" data-qty="5" class="bulk-qty-btn text-xs px-2 py-1 rounded bg-white hover:bg-indigo-50 text-slate-700 hover:text-indigo-600 border border-slate-200 font-semibold">5張</button>
+                            <button type="button" data-qty="10" class="bulk-qty-btn text-xs px-2 py-1 rounded bg-white hover:bg-indigo-50 text-slate-700 hover:text-indigo-600 border border-slate-200 font-semibold">10張</button>
+                            <button type="button" id="btn-fill-40" class="text-xs px-2 py-1 rounded bg-emerald-600 hover:bg-emerald-700 text-white font-semibold shadow-2xs" title="自動計算並平均填滿本頁剩餘格數">平均填滿本頁</button>
+                        </div>
+                    </div>
+
+                    <div id="rows-container" class="space-y-2 max-h-[360px] overflow-y-auto pr-1 custom-scrollbar">
+                        <!-- JS 動態生成每一行輸入列 -->
+                    </div>
+
+                    <button type="button" id="btn-add-row" class="mt-2.5 w-full py-2.5 border border-dashed border-indigo-300 hover:border-indigo-500 hover:bg-indigo-50/60 text-indigo-600 text-xs font-bold rounded-xl transition-colors flex items-center justify-center gap-1">
+                        <span>+ 新增一款貨品 / 條碼</span>
+                    </button>
+                </div>
+
+                <!-- 分頁 B：文字批量貼上 -->
+                <div id="panel-text" class="hidden">
+                    <div class="flex items-center justify-between mb-1">
+                        <span class="text-[11px] text-slate-500">格式：<code class="bg-slate-100 px-1 rounded">條碼,名稱,副標題,張數,編碼(CODE128/EAN13/CODE39/QRCODE)</code></span>
+                        <button type="button" id="btn-apply-text-to-rows" class="text-[11px] font-semibold text-indigo-600 hover:text-indigo-800">套用至列表 →</button>
+                    </div>
+                    <textarea id="batch-input" rows="8" placeholder="4891234567890,正大食品 招牌雞翼 500g,HK$38.0 | 需冷藏 -18°C,10,EAN13&#10;ZD-2026-002,正大食品 黃金魚蛋 400g,HK$25.0 | 香港製造,10,CODE128&#10;ITEM-003,正大食品 貢丸王 500g,HK$32.0 | 淨重 500g,10,CODE39&#10;https://example.com/zd-food,正大食品 官方網站,掃描查詢最新優惠,10,QRCODE"
+                        class="w-full p-2.5 text-sm font-mono bg-slate-50 border border-slate-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none resize-y leading-relaxed"></textarea>
+                </div>
+
+                <!-- 分頁 C：連續序號自動生成器 -->
+                <div id="panel-seq" class="hidden bg-slate-50 p-3 rounded-xl border border-slate-200 space-y-2.5 text-xs">
+                    <div class="grid grid-cols-2 gap-2">
+                        <div>
+                            <label class="block text-slate-600 mb-1">前綴文字</label>
+                            <input type="text" id="seq-prefix" value="ZD-" class="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-md font-mono">
+                        </div>
+                        <div>
+                            <label class="block text-slate-600 mb-1">後綴文字</label>
+                            <input type="text" id="seq-suffix" value="" placeholder="選填" class="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-md font-mono">
+                        </div>
+                    </div>
+                    <div class="grid grid-cols-4 gap-2">
+                        <div>
+                            <label class="block text-slate-600 mb-1">起始</label>
+                            <input type="number" id="seq-start" value="1" class="w-full px-2 py-1.5 bg-white border border-slate-300 rounded-md font-mono">
+                        </div>
+                        <div>
+                            <label class="block text-slate-600 mb-1">結束</label>
+                            <input type="number" id="seq-end" value="10" class="w-full px-2 py-1.5 bg-white border border-slate-300 rounded-md font-mono">
+                        </div>
+                        <div>
+                            <label class="block text-slate-600 mb-1">補零</label>
+                            <input type="number" id="seq-pad" value="3" min="1" max="10" class="w-full px-2 py-1.5 bg-white border border-slate-300 rounded-md font-mono">
+                        </div>
+                        <div>
+                            <label class="block text-indigo-700 font-semibold mb-1">每組張數</label>
+                            <input type="number" id="seq-qty" value="4" min="1" max="500" class="w-full px-2 py-1.5 bg-white border border-indigo-300 rounded-md font-mono font-bold text-indigo-700">
+                        </div>
+                    </div>
+                    <div class="grid grid-cols-2 gap-2">
+                        <div>
+                            <label class="block text-slate-600 mb-1">上方統一品名（選填）</label>
+                            <input type="text" id="seq-label" value="正大食品 貨品編號" class="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-md">
+                        </div>
+                        <div>
+                            <label class="block text-slate-600 mb-1">生成編碼格式</label>
+                            <select id="seq-format" class="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-md font-semibold">
+                                <option value="CODE128" selected>CODE128</option>
+                                <option value="CODE39">CODE39</option>
+                                <option value="EAN13">EAN-13</option>
+                                <option value="QRCODE">QR Code</option>
+                            </select>
+                        </div>
+                    </div>
+                    <button type="button" id="btn-gen-seq" class="w-full py-2 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold rounded-lg transition-colors">
+                        生成序號清單並計算總張數
+                    </button>
+                </div>
+            </div>
+
+            <!-- 區塊 2：紙張規格、A4 40格排版與自訂尺/英吋尺寸記憶庫 -->
+            <div class="p-3 sm:p-4 border-b border-slate-200">
+                <h2 class="text-sm font-bold text-slate-800 flex items-center gap-1.5 mb-2.5">
+                    <span class="w-5 h-5 rounded-full bg-indigo-100 text-indigo-700 text-xs flex items-center justify-center font-bold">2</span>
+                    紙張規格、40格排版與尺寸記憶庫
+                </h2>
+
+                <!-- 快捷尺寸排版預設 -->
+                <div class="mb-3">
+                    <div class="flex items-center justify-between mb-1.5">
+                        <span class="block text-xs font-medium text-slate-600">常用排版預設：</span>
+                        <button type="button" id="btn-save-custom-size" class="text-[11px] font-bold text-indigo-600 hover:text-indigo-800 flex items-center gap-0.5 bg-indigo-50 hover:bg-indigo-100 px-2 py-0.5 rounded border border-indigo-200 transition-colors">
+                            + 記住目前自訂尺寸
+                        </button>
+                    </div>
+                    <div class="grid grid-cols-2 gap-1.5">
+                        <button type="button" data-preset="a4-52.5x29.7" class="preset-btn py-2 px-2 text-xs font-semibold rounded-lg border-2 border-indigo-600 bg-indigo-50 text-indigo-700 text-left transition-all">
+                            <div>A4 模切 40格 (52.5×29.7)</div>
+                            <div class="text-[10px] font-normal opacity-80">4欄×10列 滿版零邊距</div>
+                        </button>
+                        <button type="button" data-preset="a4-40" class="preset-btn py-2 px-2 text-xs font-semibold rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 text-left transition-all">
+                            <div>A4 留邊 40格 (50×28.5)</div>
+                            <div class="text-[10px] font-normal opacity-80">4欄×10列 四周留白5mm</div>
+                        </button>
+                        <button type="button" data-preset="a4-50x30" class="preset-btn py-2 px-2 text-xs font-semibold rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 text-left transition-all">
+                            <div>A4 標準 50×30mm</div>
+                            <div class="text-[10px] font-normal opacity-80">4欄×9列 (每頁36格)</div>
+                        </button>
+                        <button type="button" data-preset="thermal-40x25" class="preset-btn py-2 px-2 text-xs font-semibold rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 text-left transition-all">
+                            <div>熱感應機 40×25mm</div>
+                            <div class="text-[10px] font-normal opacity-80">單張連續捲紙模式</div>
+                        </button>
+                    </div>
+
+                    <!-- 已記住的自訂尺寸 (mm / inch) 列表 -->
+                    <div id="saved-sizes-wrapper" class="mt-2 pt-2 border-t border-slate-100 hidden">
+                        <div class="flex items-center justify-between mb-1">
+                            <span class="text-[11px] font-semibold text-slate-600">已記住的自訂尺寸 (mm / inch)：</span>
+                        </div>
+                        <div id="saved-sizes-list" class="flex flex-wrap gap-1.5">
+                            <!-- JS 動態生成已儲存尺寸按鈕 -->
+                        </div>
+                    </div>
+                </div>
+
+                <!-- A4 跳格列印（指定從第幾格開始印，慳貼紙神器） -->
+                <div id="skip-cells-box" class="mb-3 p-2.5 bg-amber-50/70 border border-amber-200 rounded-lg">
+                    <div class="flex items-center justify-between gap-2">
+                        <div>
+                            <div class="text-xs font-bold text-amber-900">A4 跳格列印（慳貼紙）</div>
+                            <div class="text-[10px] text-amber-700">首頁由第幾格開始印（前面留白）</div>
+                        </div>
+                        <div class="flex items-center gap-1">
+                            <span class="text-xs text-amber-900 font-medium">第</span>
+                            <input type="number" id="cfg-start-cell" value="1" min="1" max="200" class="w-14 px-2 py-1 text-xs font-mono font-bold text-center border border-amber-300 bg-white rounded">
+                            <span class="text-xs text-amber-900 font-medium">格起</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 網格與尺寸參數設定（支援 mm / inch 切換顯示） -->
+                <div class="flex items-center justify-between mb-1.5">
+                    <span class="text-[11px] font-medium text-slate-600">單格物理尺寸與網格：</span>
+                    <div class="inline-flex rounded border border-slate-200 overflow-hidden text-[10px]">
+                        <button type="button" id="unit-mm" class="px-2 py-0.5 bg-indigo-600 text-white font-bold">毫米 (mm)</button>
+                        <button type="button" id="unit-inch" class="px-2 py-0.5 bg-white text-slate-600 hover:bg-slate-50 font-medium">英吋 (inch)</button>
+                    </div>
+                </div>
+                <div class="grid grid-cols-2 gap-2.5 text-xs mb-3">
+                    <div>
+                        <label class="block text-slate-600 mb-1">每行欄數 (Cols)</label>
+                        <input type="number" id="cfg-cols" value="4" min="1" max="10" class="w-full px-2.5 py-1.5 border border-slate-300 rounded-md font-mono">
+                    </div>
+                    <div>
+                        <label class="block text-slate-600 mb-1">每頁列數 (Rows)</label>
+                        <input type="number" id="cfg-rows" value="10" min="1" max="25" class="w-full px-2.5 py-1.5 border border-slate-300 rounded-md font-mono">
+                    </div>
+                    <div>
+                        <label id="lbl-cell-w" class="block text-slate-600 mb-1">單格寬度 (mm)</label>
+                        <input type="number" id="cfg-cell-w" value="52.5" min="1" max="210" step="0.01" class="w-full px-2.5 py-1.5 border border-slate-300 rounded-md font-mono">
+                    </div>
+                    <div>
+                        <label id="lbl-cell-h" class="block text-slate-600 mb-1">單格高度 (mm)</label>
+                        <input type="number" id="cfg-cell-h" value="29.7" min="1" max="297" step="0.01" class="w-full px-2.5 py-1.5 border border-slate-300 rounded-md font-mono">
+                    </div>
+                    <div>
+                        <label class="block text-slate-600 mb-1">左右間距 GapX (mm)</label>
+                        <input type="number" id="cfg-gap-x" value="0" min="0" max="20" step="0.5" class="w-full px-2.5 py-1.5 border border-slate-300 rounded-md font-mono">
+                    </div>
+                    <div>
+                        <label class="block text-slate-600 mb-1">上下間距 GapY (mm)</label>
+                        <input type="number" id="cfg-gap-y" value="0" min="0" max="20" step="0.5" class="w-full px-2.5 py-1.5 border border-slate-300 rounded-md font-mono">
+                    </div>
+                </div>
+
+                <!-- 顯示裁切虛線與位置微調 -->
+                <div class="pt-2.5 border-t border-slate-100 space-y-2 text-xs">
+                    <div class="flex items-center justify-between">
+                        <label class="inline-flex items-center gap-1.5 cursor-pointer">
+                            <input type="checkbox" id="cfg-cut-lines" checked class="rounded text-indigo-600">
+                            <span class="text-slate-700 font-medium">預覽顯示格線框（列印自動隱藏）</span>
+                        </label>
+                        <button type="button" id="btn-reset-offset" class="text-[11px] text-indigo-600 hover:underline">重置偏移</button>
+                    </div>
+                    <div class="grid grid-cols-2 gap-2">
+                        <div>
+                            <div class="flex justify-between text-[11px] text-slate-500">
+                                <span>水平微調 X</span>
+                                <span id="val-offset-x" class="font-mono">0.0mm</span>
+                            </div>
+                            <input type="range" id="cfg-offset-x" min="-5" max="5" step="0.5" value="0" class="w-full accent-indigo-600">
+                        </div>
+                        <div>
+                            <div class="flex justify-between text-[11px] text-slate-500">
+                                <span>垂直微調 Y</span>
+                                <span id="val-offset-y" class="font-mono">0.0mm</span>
+                            </div>
+                            <input type="range" id="cfg-offset-y" min="-5" max="5" step="0.5" value="0" class="w-full accent-indigo-600">
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 區塊 3：全批統一格式快捷與文字顯示設定 -->
+            <div class="p-3 sm:p-4">
+                <h2 class="text-sm font-bold text-slate-800 flex items-center gap-1.5 mb-2.5">
+                    <span class="w-5 h-5 rounded-full bg-indigo-100 text-indigo-700 text-xs flex items-center justify-center font-bold">3</span>
+                    文字顯示與全批編碼快捷套用
+                </h2>
+
+                <div class="space-y-2.5 text-xs">
+                    <div class="p-2.5 bg-slate-50 border border-slate-200 rounded-lg">
+                        <label class="block text-slate-600 mb-1.5 font-medium">一鍵將全部行統一改為同一編碼（亦可直接在上方第 1 區逐行獨立揀選）：</label>
+                        <div class="flex gap-1.5">
+                            <select id="barcode-format" class="flex-1 px-2.5 py-1.5 bg-white border border-slate-300 rounded-md font-medium">
+                                <option value="CODE128" selected>CODE128 (通用商品/物流條碼)</option>
+                                <option value="EAN13">EAN-13 (13位國際零售條碼)</option>
+                                <option value="EAN8">EAN-8 (8位短零售條碼)</option>
+                                <option value="UPC">UPC-A (12位北美通用條碼)</option>
+                                <option value="CODE39">CODE39 (工業/倉務條碼)</option>
+                                <option value="ITF14">ITF-14 (14位外箱物流條碼)</option>
+                                <option value="QRCODE">QR Code (二維碼 / 網址 / 中文)</option>
+                            </select>
+                            <button type="button" id="btn-apply-format-all" class="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-md shrink-0 transition-colors">
+                                套用全部
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+                        <label class="inline-flex items-center gap-1.5 cursor-pointer">
+                            <input type="checkbox" id="show-label" checked class="rounded text-indigo-600">
+                            <span class="text-slate-700 font-medium">顯示上方品名</span>
+                        </label>
+                        <label class="inline-flex items-center gap-1.5 cursor-pointer">
+                            <input type="checkbox" id="show-sublabel" checked class="rounded text-indigo-600">
+                            <span class="text-slate-700 font-medium">顯示副標題/價格</span>
+                        </label>
+                        <label class="inline-flex items-center gap-1.5 cursor-pointer">
+                            <input type="checkbox" id="display-value" checked class="rounded text-indigo-600">
+                            <span class="text-slate-700 font-medium">顯示下方編號</span>
+                        </label>
+                    </div>
+                    <div>
+                        <div class="flex justify-between text-slate-600 mb-1">
+                            <span>文字大小</span>
+                            <span id="val-font-size" class="font-mono text-indigo-600 font-semibold">10px</span>
+                        </div>
+                        <input type="range" id="font-size" min="7" max="16" step="1" value="10" class="w-full accent-indigo-600">
+                    </div>
+                </div>
+            </div>
+        </aside>
+
+        <!-- 右側預覽畫布：1:1 實體紙張排版預覽 -->
+        <main id="preview-wrapper" class="hidden lg:flex flex-1 flex-col bg-slate-200/80 lg:h-full overflow-y-auto p-3 sm:p-6 custom-scrollbar">
+            <!-- 預覽縮放與列印提示條 -->
+            <div class="max-w-4xl w-full mx-auto mb-4 bg-white/95 backdrop-blur-xs border border-slate-200 rounded-xl px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 shadow-2xs no-print">
+                <div class="flex items-center gap-2 text-xs text-slate-700">
+                    <span class="inline-block w-2 h-2 rounded-full bg-emerald-500"></span>
+                    <span id="layout-summary-text" class="font-semibold">A4 紙張 (210×297mm) · 4 欄 × 10 列 = 每頁 40 格 (52.5×29.7mm)</span>
+                </div>
+                <div class="flex items-center gap-2 text-xs">
+                    <span class="text-slate-500">預覽縮放：</span>
+                    <select id="preview-zoom" class="bg-slate-50 border border-slate-300 rounded px-2 py-1 font-mono text-xs">
+                        <option value="fit" selected>自動貼合螢幕 (推薦)</option>
+                        <option value="0.65">65%</option>
+                        <option value="0.85">85%</option>
+                        <option value="1">100% 實體大小</option>
+                    </select>
+                </div>
+            </div>
+
+            <!-- 紙張渲染容器 -->
+            <div id="pages-container" class="flex-1 flex flex-col items-center">
+                <!-- JS 動態生成每張 A4 或標籤機頁面 -->
+            </div>
+        </main>
+    </div>
+
+    <!-- 手機版底部固定切換導覽列 -->
+    <nav class="lg:hidden fixed bottom-0 inset-x-0 bg-white border-t border-slate-200 flex z-40 shadow-[0_-4px_12px_rgba(0,0,0,0.06)] no-print">
+        <button type="button" id="mob-tab-edit" class="flex-1 py-3 flex flex-col items-center justify-center gap-0.5 text-indigo-600 bg-indigo-50/60 font-bold text-xs border-r border-slate-200">
+            <span>1. 輸入條碼與張數</span>
+        </button>
+        <button type="button" id="mob-tab-preview" class="flex-1 py-3 flex flex-col items-center justify-center gap-0.5 text-slate-600 font-semibold text-xs">
+            <span>2. 預覽與匯出 (<span id="mobile-total-badge">40</span>張)</span>
+        </button>
+    </nav>
+
+    <!-- 鏡頭掃描條碼彈窗 (Modal) -->
+    <div id="scanner-modal" class="fixed inset-0 bg-slate-900/70 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl shadow-2xl max-w-md w-full overflow-hidden border border-slate-200">
+            <div class="px-4 py-3 bg-slate-900 text-white flex items-center justify-between">
+                <div class="flex items-center gap-2 font-bold text-sm">
+                    <svg class="w-4 h-4 text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"></path></svg>
+                    鏡頭掃描條碼 / QR Code
+                </div>
+                <button type="button" id="btn-close-scanner" class="text-slate-400 hover:text-white p-1">✕</button>
+            </div>
+            <div class="p-4">
+                <div id="qr-reader" class="w-full rounded-xl overflow-hidden bg-slate-950 min-h-[240px]"></div>
+                <p id="scanner-status" class="text-xs text-center text-slate-600 mt-3">請將鏡頭對準貨品條碼或 QR Code，掃描成功會自動加入清單。</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- 常用貨品／配方模板庫彈窗 (Modal) -->
+    <div id="templates-modal" class="fixed inset-0 bg-slate-900/70 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl shadow-2xl max-w-lg w-full overflow-hidden border border-slate-200">
+            <div class="px-4 py-3 bg-amber-600 text-white flex items-center justify-between">
+                <div class="font-bold text-sm flex items-center gap-1.5">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 8h14M5 8a2 2 0 110-4h14a2 2 0 110 4M5 8v10a2 2 0 002 2h10a2 2 0 002-2V8m-9 4h4"></path></svg>
+                    常用貨品／配方模板庫
+                </div>
+                <button type="button" id="btn-close-templates" class="text-amber-100 hover:text-white p-1">✕</button>
+            </div>
+            <div class="p-4 space-y-4">
+                <div class="p-3 bg-amber-50/70 border border-amber-200 rounded-xl">
+                    <label class="block text-xs font-bold text-amber-900 mb-1.5">將目前清單及尺寸儲存為新模板：</label>
+                    <div class="flex gap-2">
+                        <input type="text" id="new-template-name" placeholder="例如：星期一凍肉出貨清單" class="flex-1 px-3 py-1.5 text-sm bg-white border border-amber-300 rounded-lg focus:ring-2 focus:ring-amber-500 outline-none">
+                        <button type="button" id="btn-save-template" class="px-3.5 py-1.5 bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold rounded-lg transition-colors">儲存模板</button>
+                    </div>
+                </div>
+                <div>
+                    <div class="flex items-center justify-between mb-2">
+                        <span class="text-xs font-bold text-slate-700">已儲存的模板清單：</span>
+                        <div class="flex gap-2">
+                            <button type="button" id="btn-export-json" class="text-[11px] text-indigo-600 hover:underline font-medium">匯出 JSON 備份</button>
+                            <label class="text-[11px] text-emerald-600 hover:underline font-medium cursor-pointer">
+                                匯入 JSON
+                                <input type="file" id="import-json-file" accept=".json" class="hidden">
+                            </label>
+                        </div>
+                    </div>
+                    <div id="templates-list" class="space-y-2 max-h-[240px] overflow-y-auto custom-scrollbar"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 提示訊息 Toast -->
+    <div id="toast" class="fixed bottom-16 lg:bottom-5 right-5 bg-slate-900 text-white px-4 py-2.5 rounded-xl shadow-lg text-sm font-medium opacity-0 translate-y-4 pointer-events-none transition-all duration-300 z-50">
+        <span id="toast-msg">操作成功</span>
+    </div>
+
+    <script>
+        // 支援的所有條碼與 QR Code 編碼選項
+        const BARCODE_FORMAT_OPTIONS = [
+            { value: 'CODE128', label: 'CODE128' },
+            { value: 'EAN13',   label: 'EAN-13' },
+            { value: 'EAN8',    label: 'EAN-8' },
+            { value: 'UPC',     label: 'UPC-A' },
+            { value: 'CODE39',  label: 'CODE39' },
+            { value: 'ITF14',   label: 'ITF-14' },
+            { value: 'QRCODE',  label: 'QR Code' }
+        ];
+
+        // 預設 40 格範例資料（示範 4 款不同編碼格式混排）
+        function getDefault40Rows() {
+            return [
+                { uid: 1, code: '4891234567890', label: '正大食品 招牌雞翼 500g', sublabel: 'HK$38.0 | 需冷藏 -18°C', qty: 10, format: 'EAN13' },
+                { uid: 2, code: 'ZD-2026-002', label: '正大食品 黃金魚蛋 400g', sublabel: 'HK$25.0 | 香港製造', qty: 10, format: 'CODE128' },
+                { uid: 3, code: 'ITEM-003', label: '正大食品 貢丸王 500g', sublabel: 'HK$32.0 | 淨重 500g', qty: 10, format: 'CODE39' },
+                { uid: 4, code: 'https://example.com/zd-food', label: '正大食品 官方網站', sublabel: '掃描查詢最新優惠', qty: 10, format: 'QRCODE' }
+            ];
+        }
+
+        const STORAGE_KEY = 'barcode_sticker_studio_v4';
+        const SAVED_SIZES_KEY = 'barcode_custom_sizes_v2';
+        const TEMPLATES_KEY = 'barcode_templates_v2';
+
+        let rowItems = getDefault40Rows();
+        let nextUid = 100;
+        let currentPreset = 'a4-52.5x29.7';
+        let currentMode = 'a4';
+        let currentUnit = 'mm';
+        let savedCustomSizes = [];
+        let savedTemplates = [];
+        let expandedTickets = [];
+        let html5QrScanner = null;
+
+        const LAYOUT_PRESETS = {
+            'a4-52.5x29.7': { mode: 'a4', cols: 4, rows: 10, cellW: 52.5, cellH: 29.7, gapX: 0, gapY: 0 },
+            'a4-40':        { mode: 'a4', cols: 4, rows: 10, cellW: 50.0, cellH: 28.5, gapX: 0, gapY: 0 },
+            'a4-50x30':     { mode: 'a4', cols: 4, rows: 9,  cellW: 50.0, cellH: 30.0, gapX: 1, gapY: 1 },
+            'thermal-40x25':{ mode: 'thermal', cols: 1, rows: 1, cellW: 40.0, cellH: 25.0, gapX: 0, gapY: 0 }
+        };
+
+        const els = {
+            rowsContainer: document.getElementById('rows-container'),
+            batchInput: document.getElementById('batch-input'),
+            capacityBadge: document.getElementById('capacity-badge'),
+            mobileTotalBadge: document.getElementById('mobile-total-badge'),
+            layoutSummaryText: document.getElementById('layout-summary-text'),
+            pagesContainer: document.getElementById('pages-container'),
+            previewWrapper: document.getElementById('preview-wrapper'),
+            previewZoom: document.getElementById('preview-zoom'),
+            printPageStyle: document.getElementById('dynamic-print-page-style'),
+            btnExportPdf: document.getElementById('btn-export-pdf'),
+
+            cfgCols: document.getElementById('cfg-cols'),
+            cfgRows: document.getElementById('cfg-rows'),
+            cfgCellW: document.getElementById('cfg-cell-w'),
+            cfgCellH: document.getElementById('cfg-cell-h'),
+            cfgGapX: document.getElementById('cfg-gap-x'),
+            cfgGapY: document.getElementById('cfg-gap-y'),
+            cfgStartCell: document.getElementById('cfg-start-cell'),
+            cfgCutLines: document.getElementById('cfg-cut-lines'),
+            cfgOffsetX: document.getElementById('cfg-offset-x'),
+            cfgOffsetY: document.getElementById('cfg-offset-y'),
+            valOffsetX: document.getElementById('val-offset-x'),
+            valOffsetY: document.getElementById('val-offset-y'),
+
+            format: document.getElementById('barcode-format'),
+            showLabel: document.getElementById('show-label'),
+            showSublabel: document.getElementById('show-sublabel'),
+            displayValue: document.getElementById('display-value'),
+            fontSize: document.getElementById('font-size'),
+            valFontSize: document.getElementById('val-font-size'),
+
+            toast: document.getElementById('toast'),
+            toastMsg: document.getElementById('toast-msg')
+        };
+
+        function normalizeItemFormat(rawItem) {
+            if (rawItem.format) {
+                const up = String(rawItem.format).toUpperCase().replace('-', '');
+                if (up === 'QR' || up === 'QRCODE') return 'QRCODE';
+                if (BARCODE_FORMAT_OPTIONS.some(o => o.value === up)) return up;
+            }
+            if (rawItem.kind === 'QR') return 'QRCODE';
+            return 'CODE128';
+        }
+
+        // ==========================================
+        // 單位換算 (mm <-> inch) 與自訂尺寸記憶庫
+        // ==========================================
+        function getCellSizeInMm() {
+            const rawW = parseFloat(els.cfgCellW.value) || 52.5;
+            const rawH = parseFloat(els.cfgCellH.value) || 29.7;
+            if (currentUnit === 'inch') {
+                return {
+                    wMm: Math.round(rawW * 25.4 * 100) / 100,
+                    hMm: Math.round(rawH * 25.4 * 100) / 100
+                };
+            }
+            return { wMm: rawW, hMm: rawH };
+        }
+
+        function setCellSizeFromMm(wMm, hMm) {
+            if (currentUnit === 'inch') {
+                els.cfgCellW.value = (wMm / 25.4).toFixed(2);
+                els.cfgCellH.value = (hMm / 25.4).toFixed(2);
+            } else {
+                els.cfgCellW.value = Number(wMm.toFixed(2));
+                els.cfgCellH.value = Number(hMm.toFixed(2));
+            }
+        }
+
+        function updateUnitLabelsUI() {
+            const btnMm = document.getElementById('unit-mm');
+            const btnInch = document.getElementById('unit-inch');
+            const lblW = document.getElementById('lbl-cell-w');
+            const lblH = document.getElementById('lbl-cell-h');
+
+            if (currentUnit === 'inch') {
+                btnInch.className = 'px-2 py-0.5 bg-indigo-600 text-white font-bold';
+                btnMm.className = 'px-2 py-0.5 bg-white text-slate-600 hover:bg-slate-50 font-medium';
+                lblW.textContent = '單格寬度 (inch)';
+                lblH.textContent = '單格高度 (inch)';
+            } else {
+                btnMm.className = 'px-2 py-0.5 bg-indigo-600 text-white font-bold';
+                btnInch.className = 'px-2 py-0.5 bg-white text-slate-600 hover:bg-slate-50 font-medium';
+                lblW.textContent = '單格寬度 (mm)';
+                lblH.textContent = '單格高度 (mm)';
+            }
+        }
+
+        document.getElementById('unit-mm').addEventListener('click', () => {
+            if (currentUnit === 'mm') return;
+            const { wMm, hMm } = getCellSizeInMm();
+            currentUnit = 'mm';
+            updateUnitLabelsUI();
+            setCellSizeFromMm(wMm, hMm);
+            saveStateToLocal();
+        });
+
+        document.getElementById('unit-inch').addEventListener('click', () => {
+            if (currentUnit === 'inch') return;
+            const { wMm, hMm } = getCellSizeInMm();
+            currentUnit = 'inch';
+            updateUnitLabelsUI();
+            setCellSizeFromMm(wMm, hMm);
+            saveStateToLocal();
+        });
+
+        function loadCustomSizes() {
+            try {
+                const raw = localStorage.getItem(SAVED_SIZES_KEY);
+                savedCustomSizes = raw ? JSON.parse(raw) : [];
+            } catch (e) {
+                savedCustomSizes = [];
+            }
+            renderSavedSizes();
+        }
+
+        function saveCustomSizesToStorage() {
+            try {
+                localStorage.setItem(SAVED_SIZES_KEY, JSON.stringify(savedCustomSizes));
+            } catch (e) {}
+            renderSavedSizes();
+        }
+
+        function renderSavedSizes() {
+            const wrapper = document.getElementById('saved-sizes-wrapper');
+            const listEl = document.getElementById('saved-sizes-list');
+            if (!wrapper || !listEl) return;
+
+            if (savedCustomSizes.length === 0) {
+                wrapper.classList.add('hidden');
+                listEl.innerHTML = '';
+                return;
+            }
+            wrapper.classList.remove('hidden');
+            listEl.innerHTML = savedCustomSizes.map((sz, idx) => {
+                const wIn = (sz.wMm / 25.4).toFixed(2);
+                const hIn = (sz.hMm / 25.4).toFixed(2);
+                const modeLabel = sz.mode === 'thermal' ? '標籤機' : `${sz.cols}×${sz.rows}`;
+                return `
+                    <div class="inline-flex items-center bg-indigo-50 border border-indigo-200 rounded-lg overflow-hidden text-[11px]">
+                        <button type="button" data-saved-sz-idx="${idx}" class="px-2 py-1 text-indigo-800 hover:bg-indigo-100 font-semibold text-left">
+                            <span>${sz.wMm}×${sz.hMm}mm</span>
+                            <span class="text-[10px] text-indigo-500 ml-0.5">(${wIn}×${hIn}") [${modeLabel}]</span>
+                        </button>
+                        <button type="button" data-del-sz-idx="${idx}" title="刪除此尺寸" class="px-1.5 py-1 text-indigo-400 hover:text-rose-600 hover:bg-rose-50 font-bold">✕</button>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        document.getElementById('btn-save-custom-size').addEventListener('click', () => {
+            const { wMm, hMm } = getCellSizeInMm();
+            const cols = parseInt(els.cfgCols.value, 10) || 4;
+            const rows = parseInt(els.cfgRows.value, 10) || 10;
+            const gapX = parseFloat(els.cfgGapX.value) || 0;
+            const gapY = parseFloat(els.cfgGapY.value) || 0;
+
+            const exists = savedCustomSizes.some(s => s.wMm === wMm && s.hMm === hMm && s.cols === cols && s.rows === rows && s.mode === currentMode);
+            if (exists) {
+                showToast('此尺寸規格已在記憶庫中！');
+                return;
+            }
+            savedCustomSizes.unshift({
+                mode: currentMode,
+                cols,
+                rows,
+                wMm,
+                hMm,
+                gapX,
+                gapY
+            });
+            saveCustomSizesToStorage();
+            const wIn = (wMm / 25.4).toFixed(2);
+            const hIn = (hMm / 25.4).toFixed(2);
+            showToast(`已記住自訂尺寸：${wMm}×${hMm}mm (${wIn}×${hIn} inch)`);
+        });
+
+        document.getElementById('saved-sizes-list').addEventListener('click', (e) => {
+            const applyBtn = e.target.closest('button[data-saved-sz-idx]');
+            if (applyBtn) {
+                const idx = parseInt(applyBtn.dataset.savedSzIdx, 10);
+                const sz = savedCustomSizes[idx];
+                if (!sz) return;
+                currentMode = sz.mode || 'a4';
+                currentPreset = 'custom';
+                els.cfgCols.value = sz.cols;
+                els.cfgRows.value = sz.rows;
+                els.cfgGapX.value = sz.gapX || 0;
+                els.cfgGapY.value = sz.gapY || 0;
+                setCellSizeFromMm(sz.wMm, sz.hMm);
+                document.getElementById('skip-cells-box').classList.toggle('hidden', currentMode === 'thermal');
+                document.querySelectorAll('.preset-btn').forEach(b => {
+                    b.className = 'preset-btn py-2 px-2 text-xs font-semibold rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 text-left transition-all';
+                });
+                renderAll();
+                showToast(`已套用尺寸：${sz.wMm}×${sz.hMm}mm`);
+                return;
+            }
+            const delBtn = e.target.closest('button[data-del-sz-idx]');
+            if (delBtn) {
+                const idx = parseInt(delBtn.dataset.delSzIdx, 10);
+                savedCustomSizes.splice(idx, 1);
+                saveCustomSizesToStorage();
+                showToast('已移除該自訂尺寸');
+            }
+        });
+
+        function applyLayoutPreset(presetKey, silent = false) {
+            const p = LAYOUT_PRESETS[presetKey];
+            if (!p) return;
+            currentPreset = presetKey;
+            currentMode = p.mode;
+            els.cfgCols.value = p.cols;
+            els.cfgRows.value = p.rows;
+            els.cfgGapX.value = p.gapX;
+            els.cfgGapY.value = p.gapY;
+            setCellSizeFromMm(p.cellW, p.cellH);
+            document.getElementById('skip-cells-box').classList.toggle('hidden', currentMode === 'thermal');
+
+            document.querySelectorAll('.preset-btn').forEach(b => {
+                const active = b.dataset.preset === presetKey;
+                b.className = active
+                    ? 'preset-btn py-2 px-2 text-xs font-semibold rounded-lg border-2 border-indigo-600 bg-indigo-50 text-indigo-700 text-left transition-all'
+                    : 'preset-btn py-2 px-2 text-xs font-semibold rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 text-left transition-all';
+            });
+
+            if (!silent) {
+                renderAll();
+            }
+        }
+
+        document.querySelectorAll('.preset-btn').forEach(btn => {
+            btn.addEventListener('click', () => applyLayoutPreset(btn.dataset.preset));
+        });
+
+        function getGridGeometry() {
+            const { wMm, hMm } = getCellSizeInMm();
+            const cols = Math.max(1, parseInt(els.cfgCols.value, 10) || 4);
+            const rows = Math.max(1, parseInt(els.cfgRows.value, 10) || 10);
+            const gapX = Math.max(0, parseFloat(els.cfgGapX.value) || 0);
+            const gapY = Math.max(0, parseFloat(els.cfgGapY.value) || 0);
+
+            if (currentMode === 'thermal') {
+                els.layoutSummaryText.textContent = `單張標籤機模式 · 單張尺寸 ${wMm}×${hMm}mm (${(wMm/25.4).toFixed(2)}×${(hMm/25.4).toFixed(2)}")`;
+                return {
+                    mode: 'thermal',
+                    cols: 1,
+                    rows: 1,
+                    cellW: wMm,
+                    cellH: hMm,
+                    gapX: 0,
+                    gapY: 0,
+                    pageW: wMm,
+                    pageH: hMm,
+                    marginX: 0,
+                    marginY: 0,
+                    startCell: 1
+                };
+            }
+
+            const totalGridW = cols * wMm + (cols - 1) * gapX;
+            const totalGridH = rows * hMm + (rows - 1) * gapY;
+            const marginX = Math.max(0, (210 - totalGridW) / 2);
+            const marginY = Math.max(0, (297 - totalGridH) / 2);
+
+            els.layoutSummaryText.textContent = `A4 紙張 (210×297mm) · ${cols} 欄 × ${rows} 列 = 每頁 ${cols * rows} 格 (${wMm}×${hMm}mm)`;
+
+            return {
+                mode: 'a4',
+                cols,
+                rows,
+                cellW: wMm,
+                cellH: hMm,
+                gapX,
+                gapY,
+                pageW: 210,
+                pageH: 297,
+                marginX,
+                marginY,
+                startCell: Math.max(1, parseInt(els.cfgStartCell.value, 10) || 1)
+            };
+        }
+
+        function syncGeometryAndPrintCss() {
+            const g = getGridGeometry();
+            els.printPageStyle.textContent = `
+                @media print {
+                    @page {
+                        size: ${g.pageW}mm ${g.pageH}mm;
+                        margin: 0mm;
+                    }
+                }
+            `;
+            saveStateToLocal();
+            return g;
+        }
+
+        // ==========================================
+        // 狀態自動儲存與載入
+        // ==========================================
+        function saveStateToLocal() {
+            try {
+                const payload = {
+                    rowItems,
+                    currentPreset,
+                    currentMode,
+                    currentUnit,
+                    format: els.format.value,
+                    cfgCols: els.cfgCols.value,
+                    cfgRows: els.cfgRows.value,
+                    cfgCellW: els.cfgCellW.value,
+                    cfgCellH: els.cfgCellH.value,
+                    cfgGapX: els.cfgGapX.value,
+                    cfgGapY: els.cfgGapY.value,
+                    cfgStartCell: els.cfgStartCell.value,
+                    cfgCutLines: els.cfgCutLines.checked,
+                    cfgOffsetX: els.cfgOffsetX.value,
+                    cfgOffsetY: els.cfgOffsetY.value,
+                    showLabel: els.showLabel.checked,
+                    showSublabel: els.showSublabel.checked,
+                    displayValue: els.displayValue.checked,
+                    fontSize: els.fontSize.value
+                };
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+            } catch (e) {}
+        }
+
+        function loadStateFromLocal() {
+            try {
+                const raw = localStorage.getItem(STORAGE_KEY);
+                if (!raw) return false;
+                const data = JSON.parse(raw);
+                if (Array.isArray(data.rowItems) && data.rowItems.length > 0) {
+                    rowItems = data.rowItems.map((r, i) => ({
+                        uid: i + 1,
+                        code: String(r.code || ''),
+                        label: String(r.label || ''),
+                        sublabel: String(r.sublabel || ''),
+                        qty: Math.max(1, parseInt(r.qty, 10) || 1),
+                        format: normalizeItemFormat(r)
+                    }));
+                    nextUid = rowItems.length + 10;
+                }
+                if (data.currentUnit === 'inch' || data.currentUnit === 'mm') {
+                    currentUnit = data.currentUnit;
+                }
+                updateUnitLabelsUI();
+                if (data.currentMode) currentMode = data.currentMode;
+                if (data.currentPreset && LAYOUT_PRESETS[data.currentPreset]) {
+                    applyLayoutPreset(data.currentPreset, true);
+                }
+                if (data.format) els.format.value = data.format;
+                if (data.cfgCols) els.cfgCols.value = data.cfgCols;
+                if (data.cfgRows) els.cfgRows.value = data.cfgRows;
+                if (data.cfgCellW) els.cfgCellW.value = data.cfgCellW;
+                if (data.cfgCellH) els.cfgCellH.value = data.cfgCellH;
+                if (data.cfgGapX !== undefined) els.cfgGapX.value = data.cfgGapX;
+                if (data.cfgGapY !== undefined) els.cfgGapY.value = data.cfgGapY;
+                if (data.cfgStartCell) els.cfgStartCell.value = data.cfgStartCell;
+                if (typeof data.cfgCutLines === 'boolean') els.cfgCutLines.checked = data.cfgCutLines;
+                if (data.cfgOffsetX !== undefined) els.cfgOffsetX.value = data.cfgOffsetX;
+                if (data.cfgOffsetY !== undefined) els.cfgOffsetY.value = data.cfgOffsetY;
+                if (typeof data.showLabel === 'boolean') els.showLabel.checked = data.showLabel;
+                if (typeof data.showSublabel === 'boolean') els.showSublabel.checked = data.showSublabel;
+                if (typeof data.displayValue === 'boolean') els.displayValue.checked = data.displayValue;
+                if (data.fontSize) {
+                    els.fontSize.value = data.fontSize;
+                    els.valFontSize.textContent = `${data.fontSize}px`;
+                }
+                document.getElementById('skip-cells-box').classList.toggle('hidden', currentMode === 'thermal');
+                syncGeometryAndPrintCss();
+                return true;
+            } catch (e) {
+                return false;
+            }
+        }
+
+        // ==========================================
+        // 逐行輸入 + 張數 + 逐行獨立編碼下拉選單 + 副標題
+        // ==========================================
+        function buildFormatSelectOptionsHtml(selectedFmt) {
+            return BARCODE_FORMAT_OPTIONS.map(opt =>
+                `<option value="${opt.value}" ${opt.value === selectedFmt ? 'selected' : ''}>${opt.label}</option>`
+            ).join('');
+        }
+
+        function getFormatBadgeStyle(fmt) {
+            if (fmt === 'QRCODE') return 'bg-purple-100 text-purple-800 border-purple-300';
+            if (fmt === 'EAN13' || fmt === 'EAN8' || fmt === 'UPC') return 'bg-emerald-100 text-emerald-800 border-emerald-300';
+            if (fmt === 'CODE39' || fmt === 'ITF14') return 'bg-amber-100 text-amber-800 border-amber-300';
+            return 'bg-indigo-100 text-indigo-800 border-indigo-300';
+        }
+
+        function renderRowsList() {
+            els.rowsContainer.innerHTML = '';
+            rowItems.forEach((item, index) => {
+                const fmt = normalizeItemFormat(item);
+                item.format = fmt;
+                const isQR = fmt === 'QRCODE';
+                const selectStyle = getFormatBadgeStyle(fmt);
+
+                const rowDiv = document.createElement('div');
+                rowDiv.className = 'p-2.5 bg-slate-50/90 hover:bg-indigo-50/40 border border-slate-200 rounded-xl transition-colors';
+                rowDiv.innerHTML = `
+                    <div class="flex flex-col gap-1.5">
+                        <div class="flex items-center gap-1.5">
+                            <span class="text-[11px] font-mono font-bold text-slate-400 w-4 text-center shrink-0">${index + 1}</span>
+                            <select data-field="format" data-uid="${item.uid}" title="選擇此行專屬條碼格式"
+                                class="px-1.5 py-1.5 sm:py-1 rounded-lg text-xs sm:text-[11px] font-bold shrink-0 border outline-none cursor-pointer ${selectStyle}">
+                                ${buildFormatSelectOptionsHtml(fmt)}
+                            </select>
+                            <input type="text" data-field="code" data-uid="${item.uid}" value="${escapeAttr(item.code)}" placeholder="${isQR ? '輸入網址或 QR 內容' : '條碼編號 (如 489...)'}"
+                                class="flex-1 min-w-0 px-2.5 py-1.5 text-base sm:text-xs font-mono font-semibold bg-white border border-slate-300 rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none">
+                            <button type="button" data-action="del" data-uid="${item.uid}" title="刪除此行" class="w-8 h-8 sm:w-6 sm:h-6 flex items-center justify-center text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors shrink-0">✕</button>
+                        </div>
+                        <div class="flex items-center gap-1.5 pl-5">
+                            <input type="text" data-field="label" data-uid="${item.uid}" value="${escapeAttr(item.label)}" placeholder="上方品名（選填）"
+                                class="flex-1 min-w-0 px-2.5 py-1.5 text-base sm:text-xs bg-white border border-slate-200 rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none text-slate-700">
+                            <div class="flex items-center bg-white border border-indigo-200 rounded-lg overflow-hidden shrink-0 shadow-2xs">
+                                <button type="button" data-action="dec" data-uid="${item.uid}" class="w-8 h-8 sm:w-7 sm:h-7 flex items-center justify-center bg-slate-50 hover:bg-indigo-100 active:bg-indigo-200 text-slate-700 font-bold text-base select-none">−</button>
+                                <input type="number" data-field="qty" data-uid="${item.uid}" value="${item.qty}" min="1" max="999"
+                                    class="w-11 sm:w-10 text-center text-base sm:text-xs font-mono font-bold text-indigo-700 border-x border-slate-200 py-1 outline-none">
+                                <button type="button" data-action="inc" data-uid="${item.uid}" class="w-8 h-8 sm:w-7 sm:h-7 flex items-center justify-center bg-slate-50 hover:bg-indigo-100 active:bg-indigo-200 text-slate-700 font-bold text-base select-none">+</button>
+                            </div>
+                        </div>
+                        <div class="flex items-center gap-1.5 pl-5">
+                            <input type="text" data-field="sublabel" data-uid="${item.uid}" value="${escapeAttr(item.sublabel || '')}" placeholder="副標題：價格 / 淨重 / 食用期限（選填）"
+                                class="flex-1 min-w-0 px-2.5 py-1 text-base sm:text-[11px] bg-white border border-slate-200 rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none text-slate-600">
+                        </div>
+                    </div>
+                `;
+                els.rowsContainer.appendChild(rowDiv);
+            });
+            updateCapacityStatus();
+        }
+
+        function handleRowFieldUpdate(e) {
+            const uid = parseInt(e.target.dataset.uid, 10);
+            const field = e.target.dataset.field;
+            if (!uid || !field) return;
+            const item = rowItems.find(r => r.uid === uid);
+            if (!item) return;
+
+            if (field === 'code') item.code = e.target.value;
+            if (field === 'label') item.label = e.target.value;
+            if (field === 'sublabel') item.sublabel = e.target.value;
+            if (field === 'format') {
+                item.format = normalizeItemFormat({ format: e.target.value });
+                e.target.className = `px-1.5 py-1.5 sm:py-1 rounded-lg text-xs sm:text-[11px] font-bold shrink-0 border outline-none cursor-pointer ${getFormatBadgeStyle(item.format)}`;
+            }
+            if (field === 'qty') {
+                item.qty = Math.max(1, Math.min(999, parseInt(e.target.value, 10) || 1));
+            }
+            syncRowsToTextarea();
+            updateCapacityStatus();
+            renderAll();
+        }
+
+        els.rowsContainer.addEventListener('input', handleRowFieldUpdate);
+        els.rowsContainer.addEventListener('change', handleRowFieldUpdate);
+
+        els.rowsContainer.addEventListener('click', (e) => {
+            const btn = e.target.closest('button[data-action]');
+            if (!btn) return;
+            const uid = parseInt(btn.dataset.uid, 10);
+            const action = btn.dataset.action;
+            const idx = rowItems.findIndex(r => r.uid === uid);
+            if (idx === -1) return;
+
+            if (action === 'dec') {
+                rowItems[idx].qty = Math.max(1, rowItems[idx].qty - 1);
+                renderRowsList();
+                syncRowsToTextarea();
+                renderAll();
+            } else if (action === 'inc') {
+                rowItems[idx].qty = Math.min(999, rowItems[idx].qty + 1);
+                renderRowsList();
+                syncRowsToTextarea();
+                renderAll();
+            } else if (action === 'del') {
+                if (rowItems.length <= 1) {
+                    rowItems[0].code = '';
+                    rowItems[0].label = '';
+                    rowItems[0].sublabel = '';
+                    rowItems[0].qty = 1;
+                } else {
+                    rowItems.splice(idx, 1);
+                }
+                renderRowsList();
+                syncRowsToTextarea();
+                renderAll();
+            }
+        });
+
+        document.getElementById('btn-add-row').addEventListener('click', () => {
+            const defaultFmt = els.format.value || 'CODE128';
+            rowItems.push({ uid: nextUid++, code: '', label: '', sublabel: '', qty: 1, format: defaultFmt });
+            renderRowsList();
+            els.rowsContainer.scrollTop = els.rowsContainer.scrollHeight;
+        });
+
+        document.getElementById('btn-apply-format-all').addEventListener('click', () => {
+            const targetFmt = els.format.value || 'CODE128';
+            rowItems.forEach(r => r.format = targetFmt);
+            renderRowsList();
+            syncRowsToTextarea();
+            renderAll();
+            showToast(`已將全部行統一改為 ${targetFmt}`);
+        });
+
+        document.querySelectorAll('.bulk-qty-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const q = parseInt(btn.dataset.qty, 10) || 1;
+                rowItems.forEach(r => r.qty = q);
+                renderRowsList();
+                syncRowsToTextarea();
+                renderAll();
+                showToast(`已將全部款式的張數設為 ${q} 張`);
+            });
+        });
+
+        document.getElementById('btn-fill-40').addEventListener('click', () => {
+            const valid = rowItems.filter(r => r.code.trim() !== '');
+            if (valid.length === 0) return showToast('請先輸入至少一條條碼內容', true);
+            const cols = parseInt(els.cfgCols.value, 10) || 4;
+            const rows = parseInt(els.cfgRows.value, 10) || 10;
+            const pageCap = cols * rows;
+            const startCell = Math.max(1, parseInt(els.cfgStartCell.value, 10) || 1);
+            const skipCount = currentMode === 'a4' ? Math.max(0, startCell - 1) : 0;
+            const target = Math.max(1, pageCap - (skipCount % pageCap));
+            const base = Math.floor(target / valid.length);
+            let rem = target % valid.length;
+            valid.forEach(r => {
+                r.qty = base + (rem > 0 ? 1 : 0);
+                if (rem > 0) rem--;
+            });
+            renderRowsList();
+            syncRowsToTextarea();
+            renderAll();
+            showToast(`已自動平均分配，共 ${target} 張剛好填滿本頁剩餘格數！`);
+        });
+
+        function syncRowsToTextarea() {
+            els.batchInput.value = rowItems.map(r => {
+                const sub = r.sublabel || '';
+                const fmt = normalizeItemFormat(r);
+                return `${r.code},${r.label},${sub},${r.qty},${fmt}`;
+            }).join('\n');
+        }
+
+        function parseTextToRows() {
+            const lines = els.batchInput.value.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+            if (lines.length === 0) return;
+            rowItems = lines.map(line => {
+                let code = line, label = '', sublabel = '', qty = 1, format = els.format.value || 'CODE128';
+                if (line.includes(',')) {
+                    const parts = line.split(',').map(s => s.trim());
+                    code = parts[0] || '';
+                    if (parts.length === 2) {
+                        if (/^\d+$/.test(parts[1]) && parseInt(parts[1], 10) <= 500) {
+                            qty = Math.max(1, parseInt(parts[1], 10));
+                        } else {
+                            label = parts[1];
+                        }
+                    } else if (parts.length === 3) {
+                        label = parts[1] || '';
+                        if (/^\d+$/.test(parts[2])) {
+                            qty = Math.max(1, parseInt(parts[2], 10));
+                        } else {
+                            sublabel = parts[2] || '';
+                        }
+                    } else if (parts.length >= 4) {
+                        label = parts[1] || '';
+                        sublabel = parts[2] || '';
+                        qty = Math.max(1, parseInt(parts[3], 10) || 1);
+                        if (parts[4]) {
+                            format = normalizeItemFormat({ format: parts[4] });
+                        }
+                    }
+                } else if (line.includes('*')) {
+                    const parts = line.split('*');
+                    code = parts[0].trim();
+                    qty = Math.max(1, parseInt(parts[1], 10) || 1);
+                }
+                return { uid: nextUid++, code, label, sublabel, qty, format };
+            });
+            renderRowsList();
+            renderAll();
+        }
+
+        document.getElementById('btn-gen-seq').addEventListener('click', () => {
+            const prefix = document.getElementById('seq-prefix').value;
+            const suffix = document.getElementById('seq-suffix').value;
+            const start = parseInt(document.getElementById('seq-start').value, 10) || 1;
+            const end = parseInt(document.getElementById('seq-end').value, 10) || 10;
+            const pad = parseInt(document.getElementById('seq-pad').value, 10) || 0;
+            const qty = Math.max(1, parseInt(document.getElementById('seq-qty').value, 10) || 1);
+            const labelBase = document.getElementById('seq-label').value.trim();
+            const seqFmt = document.getElementById('seq-format').value || 'CODE128';
+
+            const count = Math.abs(end - start) + 1;
+            if (count > 200) return showToast('單次序號上限為 200 組', true);
+
+            const step = start <= end ? 1 : -1;
+            const newRows = [];
+            for (let i = 0; i < count; i++) {
+                const numStr = String(start + i * step).padStart(pad, '0');
+                newRows.push({
+                    uid: nextUid++,
+                    code: `${prefix}${numStr}${suffix}`,
+                    label: labelBase ? `${labelBase} #${numStr}` : '',
+                    sublabel: '',
+                    qty,
+                    format: seqFmt
+                });
+            }
+            rowItems = newRows;
+            renderRowsList();
+            syncRowsToTextarea();
+            renderAll();
+            switchInputTab('rows');
+            showToast(`已生成 ${newRows.length} 組 ${seqFmt} 序號（每組 ${qty} 張）`);
+        });
+
+        // ==========================================
+        // 自動日期與保質期推算工具
+        // ==========================================
+        function formatDateByPattern(dateObj, pattern) {
+            const y = dateObj.getFullYear();
+            const m = String(dateObj.getMonth() + 1).padStart(2, '0');
+            const d = String(dateObj.getDate()).padStart(2, '0');
+            if (pattern === 'YYYY/MM/DD') return `${y}/${m}/${d}`;
+            if (pattern === 'DD/MM/YYYY') return `${d}/${m}/${y}`;
+            if (pattern === 'YYYYMMDD') return `${y}${m}${d}`;
+            return `${y}-${m}-${d}`;
+        }
+
+        function toInputDateStr(dateObj) {
+            const y = dateObj.getFullYear();
+            const m = String(dateObj.getMonth() + 1).padStart(2, '0');
+            const d = String(dateObj.getDate()).padStart(2, '0');
+            return `${y}-${m}-${d}`;
+        }
+
+        const customExpiryInput = document.getElementById('custom-expiry-date');
+        const datePrefixSelect = document.getElementById('date-prefix-select');
+        if (customExpiryInput) {
+            const defaultExp = new Date();
+            defaultExp.setDate(defaultExp.getDate() + 30);
+            customExpiryInput.value = toInputDateStr(defaultExp);
+        }
+
+        function applyDateTextToRows(formatted) {
+            rowItems.forEach(r => {
+                if (r.code.trim() !== '') {
+                    r.sublabel = formatted;
+                }
+            });
+            els.showSublabel.checked = true;
+            renderRowsList();
+            syncRowsToTextarea();
+            renderAll();
+            showToast(`已將「${formatted}」套用至所有貨品副標題`);
+        }
+
+        document.getElementById('btn-apply-custom-date')?.addEventListener('click', () => {
+            if (!customExpiryInput || !customExpiryInput.value) {
+                return showToast('請先選擇日期', true);
+            }
+            const [y, m, d] = customExpiryInput.value.split('-').map(Number);
+            const pickedDate = new Date(y, m - 1, d);
+            const pattern = document.getElementById('date-format-select').value;
+            const prefixText = datePrefixSelect ? datePrefixSelect.value : '此日期前最佳: ';
+            applyDateTextToRows(`${prefixText}${formatDateByPattern(pickedDate, pattern)}`);
+        });
+
+        document.querySelectorAll('.date-quick-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const action = btn.dataset.dateAction;
+                const pattern = document.getElementById('date-format-select').value;
+                const targetDate = new Date();
+                let prefixText = '';
+
+                if (action === 'mfg') {
+                    prefixText = '生產日期: ';
+                    if (datePrefixSelect) datePrefixSelect.value = '生產日期: ';
+                } else if (action.startsWith('exp-')) {
+                    const addDays = parseInt(action.split('-')[1], 10) || 0;
+                    targetDate.setDate(targetDate.getDate() + addDays);
+                    prefixText = (datePrefixSelect && !datePrefixSelect.value.startsWith('生產') && !datePrefixSelect.value.startsWith('MFG'))
+                        ? datePrefixSelect.value
+                        : '此日期前最佳: ';
+                }
+
+                if (customExpiryInput) {
+                    customExpiryInput.value = toInputDateStr(targetDate);
+                }
+                applyDateTextToRows(`${prefixText}${formatDateByPattern(targetDate, pattern)}`);
+            });
+        });
+
+        // ==========================================
+        // 鏡頭掃描條碼
+        // ==========================================
+        const scannerModal = document.getElementById('scanner-modal');
+        document.getElementById('btn-open-scanner').addEventListener('click', () => {
+            scannerModal.classList.remove('hidden');
+            const statusEl = document.getElementById('scanner-status');
+            statusEl.textContent = '正在啟動鏡頭，請允許瀏覽器使用相機權限...';
+
+            if (typeof Html5Qrcode === 'undefined') {
+                statusEl.textContent = '鏡頭掃描元件載入失敗，請檢查網絡連線。';
+                return;
+            }
+            html5QrScanner = new Html5Qrcode('qr-reader');
+            html5QrScanner.start(
+                { facingMode: 'environment' },
+                { fps: 10, qrbox: { width: 240, height: 150 } },
+                (decodedText) => {
+                    const isUrl = /^https?:\/\//i.test(decodedText) || decodedText.length > 24;
+                    const isEan13 = /^\d{13}$/.test(decodedText);
+                    const detectedFmt = isUrl ? 'QRCODE' : (isEan13 ? 'EAN13' : 'CODE128');
+
+                    const existing = rowItems.find(r => r.code === decodedText);
+                    if (existing) {
+                        existing.qty += 1;
+                        showToast(`已掃描「${decodedText}」，張數 +1（目前 ${existing.qty} 張）`);
+                    } else {
+                        if (rowItems.length === 1 && !rowItems[0].code.trim()) {
+                            rowItems[0].code = decodedText;
+                            rowItems[0].format = detectedFmt;
+                        } else {
+                            rowItems.push({
+                                uid: nextUid++,
+                                code: decodedText,
+                                label: '',
+                                sublabel: '',
+                                qty: 1,
+                                format: detectedFmt
+                            });
+                        }
+                        showToast(`成功掃描 (${detectedFmt})：${decodedText}`);
+                    }
+                    renderRowsList();
+                    syncRowsToTextarea();
+                    renderAll();
+                    closeScannerModal();
+                },
+                () => {}
+            ).catch(() => {
+                statusEl.textContent = '無法開啟鏡頭（請確認使用 HTTPS 網址並允許相機權限）。';
+            });
+        });
+
+        function closeScannerModal() {
+            scannerModal.classList.add('hidden');
+            if (html5QrScanner) {
+                html5QrScanner.stop().then(() => {
+                    html5QrScanner.clear();
+                    html5QrScanner = null;
+                }).catch(() => {
+                    html5QrScanner = null;
+                });
+            }
+        }
+        document.getElementById('btn-close-scanner').addEventListener('click', closeScannerModal);
+
+        // ==========================================
+        // 常用貨品／配方模板庫
+        // ==========================================
+        const templatesModal = document.getElementById('templates-modal');
+        function loadTemplates() {
+            try {
+                const raw = localStorage.getItem(TEMPLATES_KEY);
+                savedTemplates = raw ? JSON.parse(raw) : [];
+            } catch (e) {
+                savedTemplates = [];
+            }
+            renderTemplatesList();
+        }
+
+        function saveTemplatesToStorage() {
+            try {
+                localStorage.setItem(TEMPLATES_KEY, JSON.stringify(savedTemplates));
+            } catch (e) {}
+            renderTemplatesList();
+        }
+
+        function renderTemplatesList() {
+            document.getElementById('template-count-badge').textContent = savedTemplates.length;
+            const container = document.getElementById('templates-list');
+            if (!container) return;
+            if (savedTemplates.length === 0) {
+                container.innerHTML = `<div class="text-xs text-slate-400 text-center py-6 bg-slate-50 rounded-xl border border-dashed border-slate-200">暫時未有儲存的模板，在上方輸入名稱即可儲存目前清單！</div>`;
+                return;
+            }
+            container.innerHTML = savedTemplates.map((tpl, idx) => {
+                const totalQty = (tpl.rowItems || []).reduce((acc, r) => acc + (r.qty || 1), 0);
+                return `
+                    <div class="flex items-center justify-between p-2.5 bg-slate-50 hover:bg-amber-50/60 border border-slate-200 rounded-xl">
+                        <div>
+                            <div class="text-xs font-bold text-slate-800">${escapeHtml(tpl.name)}</div>
+                            <div class="text-[10px] text-slate-500">${tpl.rowItems.length} 款貨品 · 共 ${totalQty} 張 · 尺寸 ${tpl.cfgCellW}×${tpl.cfgCellH}mm</div>
+                        </div>
+                        <div class="flex items-center gap-1.5">
+                            <button type="button" data-tpl-action="load" data-idx="${idx}" class="px-2.5 py-1 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-lg">載入</button>
+                            <button type="button" data-tpl-action="del" data-idx="${idx}" class="px-2 py-1 text-slate-400 hover:text-rose-600 text-xs font-bold">✕</button>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        document.getElementById('btn-open-templates').addEventListener('click', () => {
+            renderTemplatesList();
+            templatesModal.classList.remove('hidden');
+        });
+        document.getElementById('btn-close-templates').addEventListener('click', () => {
+            templatesModal.classList.add('hidden');
+        });
+
+        document.getElementById('btn-save-template').addEventListener('click', () => {
+            const nameInput = document.getElementById('new-template-name');
+            const name = nameInput.value.trim() || `貨品模板 #${savedTemplates.length + 1}`;
+            const { wMm, hMm } = getCellSizeInMm();
+            savedTemplates.unshift({
+                name,
+                createdAt: Date.now(),
+                rowItems: JSON.parse(JSON.stringify(rowItems)),
+                currentMode,
+                currentPreset,
+                cfgCols: els.cfgCols.value,
+                cfgRows: els.cfgRows.value,
+                cfgCellW: wMm,
+                cfgCellH: hMm
+            });
+            nameInput.value = '';
+            saveTemplatesToStorage();
+            showToast(`已儲存模板「${name}」`);
+        });
+
+        document.getElementById('templates-list').addEventListener('click', (e) => {
+            const btn = e.target.closest('button[data-tpl-action]');
+            if (!btn) return;
+            const idx = parseInt(btn.dataset.idx, 10);
+            const action = btn.dataset.tplAction;
+            const tpl = savedTemplates[idx];
+            if (!tpl) return;
+
+            if (action === 'load') {
+                rowItems = tpl.rowItems.map((r, i) => ({
+                    uid: i + 1,
+                    code: r.code || '',
+                    label: r.label || '',
+                    sublabel: r.sublabel || '',
+                    qty: Math.max(1, parseInt(r.qty, 10) || 1),
+                    format: normalizeItemFormat(r)
+                }));
+                nextUid = rowItems.length + 10;
+                if (tpl.currentMode) currentMode = tpl.currentMode;
+                if (tpl.currentPreset && LAYOUT_PRESETS[tpl.currentPreset]) {
+                    applyLayoutPreset(tpl.currentPreset, true);
+                }
+                if (tpl.cfgCols) els.cfgCols.value = tpl.cfgCols;
+                if (tpl.cfgRows) els.cfgRows.value = tpl.cfgRows;
+                if (tpl.cfgCellW && tpl.cfgCellH) setCellSizeFromMm(tpl.cfgCellW, tpl.cfgCellH);
+                document.getElementById('skip-cells-box').classList.toggle('hidden', currentMode === 'thermal');
+                syncGeometryAndPrintCss();
+                renderRowsList();
+                syncRowsToTextarea();
+                renderAll();
+                templatesModal.classList.add('hidden');
+                showToast(`已載入模板「${tpl.name}」`);
+            } else if (action === 'del') {
+                savedTemplates.splice(idx, 1);
+                saveTemplatesToStorage();
+            }
+        });
+
+        document.getElementById('btn-export-json').addEventListener('click', () => {
+            const dataStr = JSON.stringify({ templates: savedTemplates, customSizes: savedCustomSizes, currentRows: rowItems }, null, 2);
+            const blob = new Blob([dataStr], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `條碼貼紙備份_${new Date().toISOString().slice(0, 10)}.json`;
+            a.click();
+            URL.revokeObjectURL(url);
+        });
+
+        document.getElementById('import-json-file').addEventListener('change', (e) => {
+            const file = e.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = (ev) => {
+                try {
+                    const parsed = JSON.parse(ev.target.result);
+                    if (Array.isArray(parsed.templates)) {
+                        savedTemplates = parsed.templates;
+                        saveTemplatesToStorage();
+                    }
+                    if (Array.isArray(parsed.customSizes)) {
+                        savedCustomSizes = parsed.customSizes;
+                        saveCustomSizesToStorage();
+                    }
+                    if (Array.isArray(parsed.currentRows) && parsed.currentRows.length > 0) {
+                        rowItems = parsed.currentRows.map((r, i) => ({
+                            ...r,
+                            uid: i + 1,
+                            format: normalizeItemFormat(r)
+                        }));
+                        nextUid = rowItems.length + 10;
+                        renderRowsList();
+                        syncRowsToTextarea();
+                        renderAll();
+                    }
+                    showToast('已成功匯入 JSON 備份資料！');
+                } catch (err) {
+                    showToast('JSON 檔案格式無效', true);
+                }
+            };
+            reader.readAsText(file);
+            e.target.value = '';
+        });
+
+        // ==========================================
+        // 容量狀態與預覽渲染
+        // ==========================================
+        function updateCapacityStatus() {
+            const g = getGridGeometry();
+            const pageCap = g.cols * g.rows;
+            const totalTickets = rowItems.reduce((sum, item) => sum + (item.code.trim() ? item.qty : 0), 0);
+            const skipCount = g.mode === 'a4' ? Math.max(0, g.startCell - 1) : 0;
+            const totalSlotsUsed = totalTickets + skipCount;
+            const totalPages = Math.max(1, Math.ceil(totalSlotsUsed / pageCap));
+
+            if (els.mobileTotalBadge) els.mobileTotalBadge.textContent = totalTickets;
+
+            if (g.mode === 'thermal') {
+                els.capacityBadge.textContent = `單張標籤機 · 共 ${totalTickets} 張貼紙`;
+                els.capacityBadge.className = 'hidden md:inline-flex text-xs font-bold px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800';
+                return;
+            }
+
+            const firstPageRemain = Math.max(0, pageCap - Math.min(pageCap, totalSlotsUsed));
+            const skipHint = skipCount > 0 ? `（含跳過前 ${skipCount} 格）` : '';
+
+            if (totalSlotsUsed === pageCap) {
+                els.capacityBadge.textContent = `剛好填滿 1 張 A4（${totalTickets}張${skipHint}）`;
+                els.capacityBadge.className = 'hidden md:inline-flex text-xs font-bold px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800';
+            } else if (totalSlotsUsed < pageCap) {
+                els.capacityBadge.textContent = `已排 ${totalTickets} 張${skipHint}（首頁尚餘 ${firstPageRemain} 格）`;
+                els.capacityBadge.className = 'hidden md:inline-flex text-xs font-bold px-2.5 py-1 rounded-full bg-indigo-100 text-indigo-700';
+            } else {
+                els.capacityBadge.textContent = `共 ${totalTickets} 張${skipHint}（自動分 ${totalPages} 張 A4）`;
+                els.capacityBadge.className = 'hidden md:inline-flex text-xs font-bold px-2.5 py-1 rounded-full bg-amber-100 text-amber-800';
+            }
+        }
+
+        function buildExpandedTickets() {
+            const list = [];
+            rowItems.forEach(item => {
+                const cleanCode = item.code.trim();
+                if (!cleanCode) return;
+                const fmt = normalizeItemFormat(item);
+                for (let i = 0; i < item.qty; i++) {
+                    list.push({
+                        isEmpty: false,
+                        code: cleanCode,
+                        label: item.label.trim(),
+                        sublabel: (item.sublabel || '').trim(),
+                        format: fmt
+                    });
+                }
+            });
+            expandedTickets = list;
+            return list;
+        }
+
+        function createStickerCellDOM(ticket, g) {
+            const cell = document.createElement('div');
+            cell.className = 'sticker-cell' + (els.cfgCutLines.checked ? ' show-cut-line' : '');
+            cell.style.width = `${g.cellW}mm`;
+            cell.style.height = `${g.cellH}mm`;
+
+            if (!ticket || ticket.isEmpty) {
+                if (els.cfgCutLines.checked) {
+                    cell.innerHTML = `<span class="text-[7px] text-slate-300 select-none no-print">已留白</span>`;
+                }
+                return cell;
+            }
+
+            const inner = document.createElement('div');
+            inner.className = 'sticker-inner';
+            const offX = parseFloat(els.cfgOffsetX.value) || 0;
+            const offY = parseFloat(els.cfgOffsetY.value) || 0;
+            if (offX !== 0 || offY !== 0) {
+                inner.style.transform = `translate(${offX}mm, ${offY}mm)`;
+            }
+
+            const fontSizePx = parseInt(els.fontSize.value, 10) || 10;
+            const showTop = els.showLabel.checked && ticket.label;
+            const showSub = els.showSublabel.checked && ticket.sublabel;
+            const showBottom = els.displayValue.checked;
+            const fmt = ticket.format || 'CODE128';
+            const isQR = fmt === 'QRCODE';
+
+            if (showTop) {
+                const topEl = document.createElement('div');
+                topEl.className = 'sticker-title';
+                topEl.style.fontSize = `${fontSizePx}px`;
+                topEl.textContent = ticket.label;
+                inner.appendChild(topEl);
+            }
+
+            const graphicWrap = document.createElement('div');
+            graphicWrap.className = 'sticker-graphic-wrap';
+
+            if (isQR) {
+                try {
+                    const qr = qrcode(0, 'M');
+                    qr.addData(unescape(encodeURIComponent(ticket.code)));
+                    qr.make();
+                    const count = qr.getModuleCount();
+                    const pathParts = [];
+                    for (let r = 0; r < count; r++) {
+                        for (let c = 0; c < count; c++) {
+                            if (qr.isDark(r, c)) {
+                                pathParts.push(`M${c},${r}h1v1h-1z`);
+                            }
+                        }
+                    }
+                    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+                    svg.setAttribute('viewBox', `0 0 ${count} ${count}`);
+                    svg.setAttribute('shape-rendering', 'crispEdges');
+                    const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+                    path.setAttribute('d', pathParts.join(''));
+                    path.setAttribute('fill', '#000000');
+                    svg.appendChild(path);
+                    graphicWrap.appendChild(svg);
+                } catch (e) {
+                    graphicWrap.innerHTML = `<span class="text-[8px] text-rose-600 font-bold">QR內容過長</span>`;
+                }
+            } else {
+                const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+                try {
+                    JsBarcode(svg, ticket.code, {
+                        format: fmt,
+                        width: 2,
+                        height: 44,
+                        displayValue: false,
+                        margin: 0,
+                        background: 'transparent',
+                        lineColor: '#000000'
+                    });
+                    svg.removeAttribute('width');
+                    svg.removeAttribute('height');
+                    svg.setAttribute('preserveAspectRatio', 'xMidYMid meet');
+                    graphicWrap.appendChild(svg);
+                } catch (err) {
+                    graphicWrap.innerHTML = `<span class="text-[8px] text-rose-600 font-bold leading-tight">格式不符 (${fmt})<br>請檢查位數</span>`;
+                }
+            }
+            inner.appendChild(graphicWrap);
+
+            if (showBottom) {
+                const botEl = document.createElement('div');
+                botEl.className = 'sticker-code-text';
+                botEl.style.fontSize = `${Math.max(7, fontSizePx - 1)}px`;
+                botEl.textContent = ticket.code;
+                inner.appendChild(botEl);
+            }
+
+            if (showSub) {
+                const subEl = document.createElement('div');
+                subEl.className = 'sticker-sublabel';
+                subEl.style.fontSize = `${Math.max(6.5, fontSizePx - 2)}px`;
+                subEl.textContent = ticket.sublabel;
+                inner.appendChild(subEl);
+            }
+
+            cell.appendChild(inner);
+            return cell;
+        }
+
+        function renderAll() {
+            const g = syncGeometryAndPrintCss();
+            const tickets = buildExpandedTickets();
+            updateCapacityStatus();
+            els.pagesContainer.innerHTML = '';
+
+            if (tickets.length === 0) {
+                els.pagesContainer.innerHTML = `
+                    <div class="bg-white border-2 border-dashed border-slate-300 rounded-2xl p-10 text-center text-slate-400 max-w-md my-12">
+                        <p class="font-bold text-slate-600 mb-1">尚未輸入任何條碼內容</p>
+                        <p class="text-xs">請在左側輸入條碼／網址或使用鏡頭掃描，右側將即時預覽排版。</p>
+                    </div>
+                `;
+                return;
+            }
+
+            if (g.mode === 'thermal') {
+                tickets.forEach((ticket, idx) => {
+                    const sheet = document.createElement('div');
+                    sheet.className = 'print-sheet';
+                    sheet.style.width = `${g.cellW}mm`;
+                    sheet.style.height = `${g.cellH}mm`;
+
+                    const badge = document.createElement('div');
+                    badge.className = 'page-badge no-print';
+                    badge.textContent = `貼紙 #${idx + 1} / ${tickets.length}（${g.cellW}×${g.cellH}mm）`;
+                    sheet.appendChild(badge);
+
+                    const cell = createStickerCellDOM(ticket, g);
+                    sheet.appendChild(cell);
+                    els.pagesContainer.appendChild(sheet);
+                });
+            } else {
+                const skipCount = Math.max(0, g.startCell - 1);
+                const paddedSlots = [];
+                for (let s = 0; s < skipCount; s++) {
+                    paddedSlots.push({ isEmpty: true });
+                }
+                tickets.forEach(t => paddedSlots.push(t));
+
+                const pageCap = g.cols * g.rows;
+                const pageCount = Math.ceil(paddedSlots.length / pageCap);
+
+                for (let p = 0; p < pageCount; p++) {
+                    const sheet = document.createElement('div');
+                    sheet.className = 'print-sheet';
+                    sheet.style.width = '210mm';
+                    sheet.style.height = '297mm';
+                    sheet.style.padding = `${g.marginY}mm ${g.marginX}mm`;
+
+                    const pageSlice = paddedSlots.slice(p * pageCap, (p + 1) * pageCap);
+                    const actualPrintedInPage = pageSlice.filter(x => !x.isEmpty).length;
+                    const badge = document.createElement('div');
+                    badge.className = 'page-badge no-print';
+                    badge.textContent = `第 ${p + 1} / ${pageCount} 張 A4 紙（實印 ${actualPrintedInPage} 格 · 單格 ${g.cellW}×${g.cellH}mm）`;
+                    sheet.appendChild(badge);
+
+                    const grid = document.createElement('div');
+                    grid.className = 'a4-grid-container';
+                    grid.style.gridTemplateColumns = `repeat(${g.cols}, ${g.cellW}mm)`;
+                    grid.style.gridTemplateRows = `repeat(${g.rows}, ${g.cellH}mm)`;
+                    grid.style.columnGap = `${g.gapX}mm`;
+                    grid.style.rowGap = `${g.gapY}mm`;
+
+                    for (let slotIdx = 0; slotIdx < pageCap; slotIdx++) {
+                        const ticket = pageSlice[slotIdx] || { isEmpty: true };
+                        grid.appendChild(createStickerCellDOM(ticket, g));
+                    }
+
+                    sheet.appendChild(grid);
+                    els.pagesContainer.appendChild(sheet);
+                }
+            }
+
+            applyPreviewZoom();
+        }
+
+        // ==========================================
+        // 匯出高解析度 PDF
+        // ==========================================
+        function renderHighResTicketCanvas(ticket, g) {
+            const dpiScale = 11.811;
+            const pxW = Math.round(g.cellW * dpiScale);
+            const pxH = Math.round(g.cellH * dpiScale);
+
+            const canvas = document.createElement('canvas');
+            canvas.width = pxW;
+            canvas.height = pxH;
+            const ctx = canvas.getContext('2d');
+
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(0, 0, pxW, pxH);
+
+            const offX = (parseFloat(els.cfgOffsetX.value) || 0) * dpiScale;
+            const offY = (parseFloat(els.cfgOffsetY.value) || 0) * dpiScale;
+            ctx.save();
+            ctx.translate(offX, offY);
+
+            const padX = Math.round(2.0 * dpiScale);
+            const padY = Math.round(1.5 * dpiScale);
+            const innerW = pxW - padX * 2;
+            const innerH = pxH - padY * 2;
+
+            const fontSizePt = parseInt(els.fontSize.value, 10) || 10;
+            const fontPx = Math.round(fontSizePt * (dpiScale / 3.78));
+            const subFontPx = Math.max(18, Math.round(fontPx * 0.78));
+
+            const showTop = els.showLabel.checked && ticket.label;
+            const showBottom = els.displayValue.checked;
+            const showSub = els.showSublabel.checked && ticket.sublabel;
+
+            const topH = showTop ? Math.round(fontPx * 1.25) : 0;
+            const botH = showBottom ? Math.round(fontPx * 1.15) : 0;
+            const subH = showSub ? Math.round(subFontPx * 1.25) : 0;
+            const codeAreaH = Math.max(20, innerH - topH - botH - subH - 6);
+
+            ctx.fillStyle = '#000000';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+
+            if (showTop) {
+                ctx.font = `700 ${fontPx}px "Noto Sans TC", sans-serif`;
+                let titleText = ticket.label;
+                while (ctx.measureText(titleText).width > innerW && titleText.length > 1) {
+                    titleText = titleText.slice(0, -1);
+                }
+                ctx.fillText(titleText, pxW / 2, padY + topH * 0.5);
+            }
+
+            const codeTopY = padY + topH + 2;
+            const fmt = ticket.format || 'CODE128';
+            const isQR = fmt === 'QRCODE';
+
+            if (isQR) {
+                const qr = qrcode(0, 'M');
+                qr.addData(unescape(encodeURIComponent(ticket.code)));
+                qr.make();
+                const count = qr.getModuleCount();
+                const qrSize = Math.min(innerW, codeAreaH);
+                const cellSize = qrSize / count;
+                const startX = (pxW - qrSize) / 2;
+                const startY = codeTopY + (codeAreaH - qrSize) / 2;
+
+                ctx.fillStyle = '#000000';
+                for (let r = 0; r < count; r++) {
+                    for (let c = 0; c < count; c++) {
+                        if (qr.isDark(r, c)) {
+                            ctx.fillRect(
+                                Math.floor(startX + c * cellSize),
+                                Math.floor(startY + r * cellSize),
+                                Math.ceil(cellSize),
+                                Math.ceil(cellSize)
+                            );
+                        }
+                    }
+                }
+            } else {
+                const tempCanvas = document.createElement('canvas');
+                try {
+                    JsBarcode(tempCanvas, ticket.code, {
+                        format: fmt,
+                        width: 3,
+                        height: Math.max(40, codeAreaH),
+                        displayValue: false,
+                        margin: 0,
+                        background: '#ffffff',
+                        lineColor: '#000000'
+                    });
+                    const scale = Math.min(innerW / tempCanvas.width, codeAreaH / tempCanvas.height);
+                    const drawW = tempCanvas.width * scale;
+                    const drawH = tempCanvas.height * scale;
+                    ctx.drawImage(
+                        tempCanvas,
+                        (pxW - drawW) / 2,
+                        codeTopY + (codeAreaH - drawH) / 2,
+                        drawW,
+                        drawH
+                    );
+                } catch (e) {}
+            }
+
+            if (showBottom) {
+                ctx.fillStyle = '#000000';
+                ctx.font = `700 ${Math.round(fontPx * 0.88)}px "JetBrains Mono", monospace`;
+                let codeText = ticket.code;
+                while (ctx.measureText(codeText).width > innerW && codeText.length > 1) {
+                    codeText = codeText.slice(0, -1);
+                }
+                ctx.fillText(codeText, pxW / 2, codeTopY + codeAreaH + botH * 0.55);
+            }
+
+            if (showSub) {
+                ctx.fillStyle = '#1e293b';
+                ctx.font = `600 ${subFontPx}px "Noto Sans TC", sans-serif`;
+                let subText = ticket.sublabel;
+                while (ctx.measureText(subText).width > innerW && subText.length > 1) {
+                    subText = subText.slice(0, -1);
+                }
+                ctx.fillText(subText, pxW / 2, codeTopY + codeAreaH + botH + subH * 0.55);
+            }
+
+            ctx.restore();
+            return canvas.toDataURL('image/png');
+        }
+
+        els.btnExportPdf.addEventListener('click', async () => {
+            const tickets = buildExpandedTickets();
+            if (tickets.length === 0) return showToast('請先輸入至少一條條碼資料', true);
+
+            const g = getGridGeometry();
+            const originalHtml = els.btnExportPdf.innerHTML;
+            els.btnExportPdf.disabled = true;
+            els.btnExportPdf.textContent = '正在生成高清 PDF...';
+
+            await new Promise(r => setTimeout(r, 40));
+
+            try {
+                const { jsPDF } = window.jspdf;
+                const doc = new jsPDF({
+                    orientation: g.pageW > g.pageH ? 'landscape' : 'portrait',
+                    unit: 'mm',
+                    format: [g.pageW, g.pageH],
+                    compress: true
+                });
+
+                const imgCache = new Map();
+                const getCachedImg = (t) => {
+                    const key = `${t.format}|${t.code}|${t.label}|${t.sublabel}|${g.cellW}x${g.cellH}|${els.fontSize.value}|${els.showLabel.checked}|${els.showSublabel.checked}|${els.displayValue.checked}|${els.cfgOffsetX.value}|${els.cfgOffsetY.value}`;
+                    if (!imgCache.has(key)) {
+                        imgCache.set(key, renderHighResTicketCanvas(t, g));
+                    }
+                    return imgCache.get(key);
+                };
+
+                if (g.mode === 'thermal') {
+                    tickets.forEach((t, idx) => {
+                        if (idx > 0) doc.addPage([g.pageW, g.pageH], g.pageW > g.pageH ? 'landscape' : 'portrait');
+                        doc.addImage(getCachedImg(t), 'PNG', 0, 0, g.cellW, g.cellH);
+                    });
+                    doc.save(`標籤機_${g.cellW}x${g.cellH}mm_共${tickets.length}張.pdf`);
+                } else {
+                    const skipCount = Math.max(0, g.startCell - 1);
+                    const paddedSlots = [];
+                    for (let s = 0; s < skipCount; s++) paddedSlots.push({ isEmpty: true });
+                    tickets.forEach(t => paddedSlots.push(t));
+
+                    const pageCap = g.cols * g.rows;
+                    const pageCount = Math.ceil(paddedSlots.length / pageCap);
+
+                    for (let p = 0; p < pageCount; p++) {
+                        if (p > 0) doc.addPage([210, 297], 'portrait');
+                        const slice = paddedSlots.slice(p * pageCap, (p + 1) * pageCap);
+
+                        slice.forEach((t, idx) => {
+                            if (t.isEmpty) return;
+                            const r = Math.floor(idx / g.cols);
+                            const c = idx % g.cols;
+                            const x = g.marginX + c * (g.cellW + g.gapX);
+                            const y = g.marginY + r * (g.cellH + g.gapY);
+                            doc.addImage(getCachedImg(t), 'PNG', x, y, g.cellW, g.cellH);
+                        });
+                    }
+                    doc.save(`A4貼紙_${g.cols * g.rows}格(${g.cellW}x${g.cellH}mm)_共${tickets.length}張.pdf`);
+                }
+
+                showToast('PDF 已生成！列印時請務必選擇「實際大小 (100%)」');
+            } catch (err) {
+                console.error(err);
+                showToast('PDF 生成失敗，請檢查條碼格式是否正確', true);
+            } finally {
+                els.btnExportPdf.disabled = false;
+                els.btnExportPdf.innerHTML = originalHtml;
+            }
+        });
+
+        // ==========================================
+        // 縮放、分頁切換、手機單手導覽與初始化
+        // ==========================================
+        function applyPreviewZoom() {
+            const val = els.previewZoom.value;
+            let scale = 1;
+            if (val === 'fit') {
+                const g = getGridGeometry();
+                const containerW = Math.max(260, els.previewWrapper.clientWidth - 28);
+                const sheetPxW = g.pageW * 3.7795;
+                scale = Math.min(1.05, containerW / sheetPxW);
+            } else {
+                scale = parseFloat(val) || 0.85;
+            }
+            els.pagesContainer.style.zoom = scale;
+        }
+
+        function switchInputTab(tabName) {
+            const tabs = {
+                rows: { btn: document.getElementById('tab-rows'), panel: document.getElementById('panel-rows') },
+                text: { btn: document.getElementById('tab-text'), panel: document.getElementById('panel-text') },
+                seq:  { btn: document.getElementById('tab-seq'),  panel: document.getElementById('panel-seq') }
+            };
+            Object.entries(tabs).forEach(([key, obj]) => {
+                if (!obj.btn || !obj.panel) return;
+                const active = key === tabName;
+                obj.panel.classList.toggle('hidden', !active);
+                obj.btn.className = active
+                    ? 'flex-1 py-1.5 text-xs font-semibold rounded-md bg-white text-indigo-600 shadow-xs transition-all'
+                    : 'flex-1 py-1.5 text-xs font-medium rounded-md text-slate-600 hover:text-slate-900 transition-all';
+            });
+        }
+
+        document.getElementById('tab-rows')?.addEventListener('click', () => switchInputTab('rows'));
+        document.getElementById('tab-text')?.addEventListener('click', () => {
+            syncRowsToTextarea();
+            switchInputTab('text');
+        });
+        document.getElementById('tab-seq')?.addEventListener('click', () => switchInputTab('seq'));
+        document.getElementById('btn-apply-text-to-rows')?.addEventListener('click', () => {
+            parseTextToRows();
+            switchInputTab('rows');
+            showToast('已將文字內容套用至列表');
+        });
+
+        const sidebarPanel = document.getElementById('sidebar-panel');
+        const previewWrapper = document.getElementById('preview-wrapper');
+        const mobTabEdit = document.getElementById('mob-tab-edit');
+        const mobTabPreview = document.getElementById('mob-tab-preview');
+
+        function setMobileView(view) {
+            if (view === 'edit') {
+                sidebarPanel.classList.remove('hidden');
+                previewWrapper.classList.add('hidden', 'lg:flex');
+                mobTabEdit.className = 'flex-1 py-3 flex flex-col items-center justify-center gap-0.5 text-indigo-600 bg-indigo-50/60 font-bold text-xs border-r border-slate-200';
+                mobTabPreview.className = 'flex-1 py-3 flex flex-col items-center justify-center gap-0.5 text-slate-600 font-semibold text-xs';
+            } else {
+                sidebarPanel.classList.add('hidden');
+                previewWrapper.classList.remove('hidden');
+                previewWrapper.classList.add('flex');
+                mobTabPreview.className = 'flex-1 py-3 flex flex-col items-center justify-center gap-0.5 text-indigo-600 bg-indigo-50/60 font-bold text-xs';
+                mobTabEdit.className = 'flex-1 py-3 flex flex-col items-center justify-center gap-0.5 text-slate-600 font-semibold text-xs border-r border-slate-200';
+                setTimeout(applyPreviewZoom, 30);
+            }
+        }
+        mobTabEdit?.addEventListener('click', () => setMobileView('edit'));
+        mobTabPreview?.addEventListener('click', () => setMobileView('preview'));
+
+        [els.cfgCols, els.cfgRows, els.cfgCellW, els.cfgCellH, els.cfgGapX, els.cfgGapY, els.cfgStartCell].forEach(input => {
+            input?.addEventListener('input', () => {
+                document.querySelectorAll('.preset-btn').forEach(b => {
+                    b.className = 'preset-btn py-2 px-2 text-xs font-semibold rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 text-left transition-all';
+                });
+                renderAll();
+            });
+        });
+
+        [els.cfgCutLines, els.showLabel, els.showSublabel, els.displayValue].forEach(el => {
+            el?.addEventListener('change', renderAll);
+        });
+
+        els.fontSize?.addEventListener('input', (e) => {
+            els.valFontSize.textContent = `${e.target.value}px`;
+            renderAll();
+        });
+
+        els.cfgOffsetX?.addEventListener('input', (e) => {
+            els.valOffsetX.textContent = `${parseFloat(e.target.value).toFixed(1)}mm`;
+            renderAll();
+        });
+
+        els.cfgOffsetY?.addEventListener('input', (e) => {
+            els.valOffsetY.textContent = `${parseFloat(e.target.value).toFixed(1)}mm`;
+            renderAll();
+        });
+
+        document.getElementById('btn-reset-offset')?.addEventListener('click', () => {
+            els.cfgOffsetX.value = 0;
+            els.cfgOffsetY.value = 0;
+            els.valOffsetX.textContent = '0.0mm';
+            els.valOffsetY.textContent = '0.0mm';
+            renderAll();
+        });
+
+        els.previewZoom?.addEventListener('change', applyPreviewZoom);
+        window.addEventListener('resize', applyPreviewZoom);
+
+        document.getElementById('btn-print')?.addEventListener('click', () => {
+            syncGeometryAndPrintCss();
+            window.print();
+        });
+
+        document.getElementById('btn-clear-all')?.addEventListener('click', () => {
+            rowItems = [{ uid: nextUid++, code: '', label: '', sublabel: '', qty: 1, format: els.format.value || 'CODE128' }];
+            renderRowsList();
+            syncRowsToTextarea();
+            renderAll();
+        });
+
+        document.getElementById('btn-load-sample')?.addEventListener('click', () => {
+            rowItems = getDefault40Rows();
+            nextUid = 100;
+            els.cfgStartCell.value = 1;
+            applyLayoutPreset('a4-52.5x29.7');
+            renderRowsList();
+            syncRowsToTextarea();
+            renderAll();
+            showToast('已載入 40 格範例（4 款不同條碼編碼混排）');
+        });
+
+        function showToast(msg, isError = false) {
+            els.toastMsg.textContent = msg;
+            els.toast.className = `fixed bottom-16 lg:bottom-5 right-5 px-4 py-2.5 rounded-xl shadow-lg text-sm font-medium transition-all duration-300 z-50 ${isError ? 'bg-rose-600 text-white' : 'bg-slate-900 text-white'}`;
+            els.toast.classList.remove('opacity-0', 'translate-y-4', 'pointer-events-none');
+            clearTimeout(window._toastTimer);
+            window._toastTimer = setTimeout(() => {
+                els.toast.classList.add('opacity-0', 'translate-y-4', 'pointer-events-none');
+            }, 3000);
+        }
+
+        function escapeAttr(str) {
+            return String(str)
+                .replace(/&/g, '&amp;')
+                .replace(/"/g, '&quot;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;');
+        }
+
+        function escapeHtml(str) {
+            return String(str)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;');
+        }
+
+        window.addEventListener('DOMContentLoaded', () => {
+            loadCustomSizes();
+            loadTemplates();
+            const restored = loadStateFromLocal();
+            if (!restored) {
+                applyLayoutPreset('a4-52.5x29.7', true);
+            }
+            renderRowsList();
+            syncRowsToTextarea();
+            renderAll();
+        });
+    </script>
+</body>
+</html>
