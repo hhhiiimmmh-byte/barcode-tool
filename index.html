@@ -616,13 +616,36 @@
             <div class="px-4 py-3 bg-slate-900 text-white flex items-center justify-between">
                 <div class="flex items-center gap-2 font-bold text-sm">
                     <svg class="w-4 h-4 text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"></path></svg>
-                    鏡頭掃描條碼 / QR Code
+                    鏡頭掃描條碼 / QR Code（支援自動對焦）
                 </div>
                 <button type="button" id="btn-close-scanner" class="text-slate-400 hover:text-white p-1">✕</button>
             </div>
-            <div class="p-4">
-                <div id="qr-reader" class="w-full rounded-xl overflow-hidden bg-slate-950 min-h-[240px]"></div>
-                <p id="scanner-status" class="text-xs text-center text-slate-600 mt-3">請將鏡頭對準貨品條碼或 QR Code，掃描成功會自動加入清單。</p>
+            <div class="p-4 space-y-3">
+                <div id="scanner-viewport-wrap" class="relative w-full rounded-xl overflow-hidden bg-slate-950 min-h-[240px] cursor-pointer select-none">
+                    <div id="qr-reader" class="w-full h-full"></div>
+                    <!-- 點擊畫面對焦指示框 -->
+                    <div id="focus-reticle" class="pointer-events-none hidden absolute w-16 h-16 -ml-8 -mt-8 border-2 border-emerald-400 rounded-lg shadow-[0_0_12px_rgba(52,211,153,0.8)] transition-transform duration-200"></div>
+                </div>
+
+                <!-- 對焦、變焦與補光燈控制列 -->
+                <div class="bg-slate-50 border border-slate-200 rounded-xl p-2.5 space-y-2">
+                    <div class="flex items-center justify-between gap-2">
+                        <button type="button" id="btn-refocus-cam" class="flex-1 py-1.5 px-2.5 bg-indigo-600 hover:bg-indigo-700 active:scale-95 text-white text-xs font-bold rounded-lg flex items-center justify-center gap-1 transition-all">
+                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"></path></svg>
+                            重新對焦
+                        </button>
+                        <button type="button" id="btn-toggle-torch" class="hidden py-1.5 px-3 bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold rounded-lg flex items-center justify-center gap-1 transition-colors">
+                            <span>🔦 補光燈</span>
+                        </button>
+                    </div>
+                    <div id="cam-zoom-row" class="hidden items-center gap-2 text-xs">
+                        <span class="text-slate-600 font-medium shrink-0">變焦放大：</span>
+                        <input type="range" id="cam-zoom-slider" min="1" max="3" step="0.1" value="1" class="flex-1 accent-indigo-600">
+                        <span id="cam-zoom-val" class="font-mono font-bold text-indigo-700 w-9 text-right">1.0x</span>
+                    </div>
+                </div>
+
+                <p id="scanner-status" class="text-xs text-center text-slate-600">點擊畫面或按「重新對焦」可精準對準細小條碼。</p>
             </div>
         </div>
     </div>
@@ -757,670 +780,143 @@
         }
 
         // ==========================================
-        // 單位換算 (mm <-> inch) 與自訂尺寸記憶庫
-        // ==========================================
-        function getCellSizeInMm() {
-            const rawW = parseFloat(els.cfgCellW.value) || 52.5;
-            const rawH = parseFloat(els.cfgCellH.value) || 29.7;
-            if (currentUnit === 'inch') {
-                return {
-                    wMm: Math.round(rawW * 25.4 * 100) / 100,
-                    hMm: Math.round(rawH * 25.4 * 100) / 100
-                };
-            }
-            return { wMm: rawW, hMm: rawH };
-        }
-
-        function setCellSizeFromMm(wMm, hMm) {
-            if (currentUnit === 'inch') {
-                els.cfgCellW.value = (wMm / 25.4).toFixed(2);
-                els.cfgCellH.value = (hMm / 25.4).toFixed(2);
-            } else {
-                els.cfgCellW.value = Number(wMm.toFixed(2));
-                els.cfgCellH.value = Number(hMm.toFixed(2));
-            }
-        }
-
-        function updateUnitLabelsUI() {
-            const btnMm = document.getElementById('unit-mm');
-            const btnInch = document.getElementById('unit-inch');
-            const lblW = document.getElementById('lbl-cell-w');
-            const lblH = document.getElementById('lbl-cell-h');
-
-            if (currentUnit === 'inch') {
-                btnInch.className = 'px-2 py-0.5 bg-indigo-600 text-white font-bold';
-                btnMm.className = 'px-2 py-0.5 bg-white text-slate-600 hover:bg-slate-50 font-medium';
-                lblW.textContent = '單格寬度 (inch)';
-                lblH.textContent = '單格高度 (inch)';
-            } else {
-                btnMm.className = 'px-2 py-0.5 bg-indigo-600 text-white font-bold';
-                btnInch.className = 'px-2 py-0.5 bg-white text-slate-600 hover:bg-slate-50 font-medium';
-                lblW.textContent = '單格寬度 (mm)';
-                lblH.textContent = '單格高度 (mm)';
-            }
-        }
-
-        document.getElementById('unit-mm').addEventListener('click', () => {
-            if (currentUnit === 'mm') return;
-            const { wMm, hMm } = getCellSizeInMm();
-            currentUnit = 'mm';
-            updateUnitLabelsUI();
-            setCellSizeFromMm(wMm, hMm);
-            saveStateToLocal();
-        });
-
-        document.getElementById('unit-inch').addEventListener('click', () => {
-            if (currentUnit === 'inch') return;
-            const { wMm, hMm } = getCellSizeInMm();
-            currentUnit = 'inch';
-            updateUnitLabelsUI();
-            setCellSizeFromMm(wMm, hMm);
-            saveStateToLocal();
-        });
-
-        function loadCustomSizes() {
-            try {
-                const raw = localStorage.getItem(SAVED_SIZES_KEY);
-                savedCustomSizes = raw ? JSON.parse(raw) : [];
-            } catch (e) {
-                savedCustomSizes = [];
-            }
-            renderSavedSizes();
-        }
-
-        function saveCustomSizesToStorage() {
-            try {
-                localStorage.setItem(SAVED_SIZES_KEY, JSON.stringify(savedCustomSizes));
-            } catch (e) {}
-            renderSavedSizes();
-        }
-
-        function renderSavedSizes() {
-            const wrapper = document.getElementById('saved-sizes-wrapper');
-            const listEl = document.getElementById('saved-sizes-list');
-            if (!wrapper || !listEl) return;
-
-            if (savedCustomSizes.length === 0) {
-                wrapper.classList.add('hidden');
-                listEl.innerHTML = '';
-                return;
-            }
-            wrapper.classList.remove('hidden');
-            listEl.innerHTML = savedCustomSizes.map((sz, idx) => {
-                const wIn = (sz.wMm / 25.4).toFixed(2);
-                const hIn = (sz.hMm / 25.4).toFixed(2);
-                const modeLabel = sz.mode === 'thermal' ? '標籤機' : `${sz.cols}×${sz.rows}`;
-                return `
-                    <div class="inline-flex items-center bg-indigo-50 border border-indigo-200 rounded-lg overflow-hidden text-[11px]">
-                        <button type="button" data-saved-sz-idx="${idx}" class="px-2 py-1 text-indigo-800 hover:bg-indigo-100 font-semibold text-left">
-                            <span>${sz.wMm}×${sz.hMm}mm</span>
-                            <span class="text-[10px] text-indigo-500 ml-0.5">(${wIn}×${hIn}") [${modeLabel}]</span>
-                        </button>
-                        <button type="button" data-del-sz-idx="${idx}" title="刪除此尺寸" class="px-1.5 py-1 text-indigo-400 hover:text-rose-600 hover:bg-rose-50 font-bold">✕</button>
-                    </div>
-                `;
-            }).join('');
-        }
-
-        document.getElementById('btn-save-custom-size').addEventListener('click', () => {
-            const { wMm, hMm } = getCellSizeInMm();
-            const cols = parseInt(els.cfgCols.value, 10) || 4;
-            const rows = parseInt(els.cfgRows.value, 10) || 10;
-            const gapX = parseFloat(els.cfgGapX.value) || 0;
-            const gapY = parseFloat(els.cfgGapY.value) || 0;
-
-            const exists = savedCustomSizes.some(s => s.wMm === wMm && s.hMm === hMm && s.cols === cols && s.rows === rows && s.mode === currentMode);
-            if (exists) {
-                showToast('此尺寸規格已在記憶庫中！');
-                return;
-            }
-            savedCustomSizes.unshift({
-                mode: currentMode,
-                cols,
-                rows,
-                wMm,
-                hMm,
-                gapX,
-                gapY
-            });
-            saveCustomSizesToStorage();
-            const wIn = (wMm / 25.4).toFixed(2);
-            const hIn = (hMm / 25.4).toFixed(2);
-            showToast(`已記住自訂尺寸：${wMm}×${hMm}mm (${wIn}×${hIn} inch)`);
-        });
-
-        document.getElementById('saved-sizes-list').addEventListener('click', (e) => {
-            const applyBtn = e.target.closest('button[data-saved-sz-idx]');
-            if (applyBtn) {
-                const idx = parseInt(applyBtn.dataset.savedSzIdx, 10);
-                const sz = savedCustomSizes[idx];
-                if (!sz) return;
-                currentMode = sz.mode || 'a4';
-                currentPreset = 'custom';
-                els.cfgCols.value = sz.cols;
-                els.cfgRows.value = sz.rows;
-                els.cfgGapX.value = sz.gapX || 0;
-                els.cfgGapY.value = sz.gapY || 0;
-                setCellSizeFromMm(sz.wMm, sz.hMm);
-                document.getElementById('skip-cells-box').classList.toggle('hidden', currentMode === 'thermal');
-                document.querySelectorAll('.preset-btn').forEach(b => {
-                    b.className = 'preset-btn py-2 px-2 text-xs font-semibold rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 text-left transition-all';
-                });
-                renderAll();
-                showToast(`已套用尺寸：${sz.wMm}×${sz.hMm}mm`);
-                return;
-            }
-            const delBtn = e.target.closest('button[data-del-sz-idx]');
-            if (delBtn) {
-                const idx = parseInt(delBtn.dataset.delSzIdx, 10);
-                savedCustomSizes.splice(idx, 1);
-                saveCustomSizesToStorage();
-                showToast('已移除該自訂尺寸');
-            }
-        });
-
-        function applyLayoutPreset(presetKey, silent = false) {
-            const p = LAYOUT_PRESETS[presetKey];
-            if (!p) return;
-            currentPreset = presetKey;
-            currentMode = p.mode;
-            els.cfgCols.value = p.cols;
-            els.cfgRows.value = p.rows;
-            els.cfgGapX.value = p.gapX;
-            els.cfgGapY.value = p.gapY;
-            setCellSizeFromMm(p.cellW, p.cellH);
-            document.getElementById('skip-cells-box').classList.toggle('hidden', currentMode === 'thermal');
-
-            document.querySelectorAll('.preset-btn').forEach(b => {
-                const active = b.dataset.preset === presetKey;
-                b.className = active
-                    ? 'preset-btn py-2 px-2 text-xs font-semibold rounded-lg border-2 border-indigo-600 bg-indigo-50 text-indigo-700 text-left transition-all'
-                    : 'preset-btn py-2 px-2 text-xs font-semibold rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 text-left transition-all';
-            });
-
-            if (!silent) {
-                renderAll();
-            }
-        }
-
-        document.querySelectorAll('.preset-btn').forEach(btn => {
-            btn.addEventListener('click', () => applyLayoutPreset(btn.dataset.preset));
-        });
-
-        function getGridGeometry() {
-            const { wMm, hMm } = getCellSizeInMm();
-            const cols = Math.max(1, parseInt(els.cfgCols.value, 10) || 4);
-            const rows = Math.max(1, parseInt(els.cfgRows.value, 10) || 10);
-            const gapX = Math.max(0, parseFloat(els.cfgGapX.value) || 0);
-            const gapY = Math.max(0, parseFloat(els.cfgGapY.value) || 0);
-
-            if (currentMode === 'thermal') {
-                els.layoutSummaryText.textContent = `單張標籤機模式 · 單張尺寸 ${wMm}×${hMm}mm (${(wMm/25.4).toFixed(2)}×${(hMm/25.4).toFixed(2)}")`;
-                return {
-                    mode: 'thermal',
-                    cols: 1,
-                    rows: 1,
-                    cellW: wMm,
-                    cellH: hMm,
-                    gapX: 0,
-                    gapY: 0,
-                    pageW: wMm,
-                    pageH: hMm,
-                    marginX: 0,
-                    marginY: 0,
-                    startCell: 1
-                };
-            }
-
-            const totalGridW = cols * wMm + (cols - 1) * gapX;
-            const totalGridH = rows * hMm + (rows - 1) * gapY;
-            const marginX = Math.max(0, (210 - totalGridW) / 2);
-            const marginY = Math.max(0, (297 - totalGridH) / 2);
-
-            els.layoutSummaryText.textContent = `A4 紙張 (210×297mm) · ${cols} 欄 × ${rows} 列 = 每頁 ${cols * rows} 格 (${wMm}×${hMm}mm)`;
-
-            return {
-                mode: 'a4',
-                cols,
-                rows,
-                cellW: wMm,
-                cellH: hMm,
-                gapX,
-                gapY,
-                pageW: 210,
-                pageH: 297,
-                marginX,
-                marginY,
-                startCell: Math.max(1, parseInt(els.cfgStartCell.value, 10) || 1)
-            };
-        }
-
-        function syncGeometryAndPrintCss() {
-            const g = getGridGeometry();
-            els.printPageStyle.textContent = `
-                @media print {
-                    @page {
-                        size: ${g.pageW}mm ${g.pageH}mm;
-                        margin: 0mm;
-                    }
-                }
-            `;
-            saveStateToLocal();
-            return g;
-        }
-
-        // ==========================================
-        // 狀態自動儲存與載入
-        // ==========================================
-        function saveStateToLocal() {
-            try {
-                const payload = {
-                    rowItems,
-                    currentPreset,
-                    currentMode,
-                    currentUnit,
-                    format: els.format.value,
-                    cfgCols: els.cfgCols.value,
-                    cfgRows: els.cfgRows.value,
-                    cfgCellW: els.cfgCellW.value,
-                    cfgCellH: els.cfgCellH.value,
-                    cfgGapX: els.cfgGapX.value,
-                    cfgGapY: els.cfgGapY.value,
-                    cfgStartCell: els.cfgStartCell.value,
-                    cfgCutLines: els.cfgCutLines.checked,
-                    cfgOffsetX: els.cfgOffsetX.value,
-                    cfgOffsetY: els.cfgOffsetY.value,
-                    showLabel: els.showLabel.checked,
-                    showSublabel: els.showSublabel.checked,
-                    displayValue: els.displayValue.checked,
-                    fontSize: els.fontSize.value
-                };
-                localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
-            } catch (e) {}
-        }
-
-        function loadStateFromLocal() {
-            try {
-                const raw = localStorage.getItem(STORAGE_KEY);
-                if (!raw) return false;
-                const data = JSON.parse(raw);
-                if (Array.isArray(data.rowItems) && data.rowItems.length > 0) {
-                    rowItems = data.rowItems.map((r, i) => ({
-                        uid: i + 1,
-                        code: String(r.code || ''),
-                        label: String(r.label || ''),
-                        sublabel: String(r.sublabel || ''),
-                        qty: Math.max(1, parseInt(r.qty, 10) || 1),
-                        format: normalizeItemFormat(r)
-                    }));
-                    nextUid = rowItems.length + 10;
-                }
-                if (data.currentUnit === 'inch' || data.currentUnit === 'mm') {
-                    currentUnit = data.currentUnit;
-                }
-                updateUnitLabelsUI();
-                if (data.currentMode) currentMode = data.currentMode;
-                if (data.currentPreset && LAYOUT_PRESETS[data.currentPreset]) {
-                    applyLayoutPreset(data.currentPreset, true);
-                }
-                if (data.format) els.format.value = data.format;
-                if (data.cfgCols) els.cfgCols.value = data.cfgCols;
-                if (data.cfgRows) els.cfgRows.value = data.cfgRows;
-                if (data.cfgCellW) els.cfgCellW.value = data.cfgCellW;
-                if (data.cfgCellH) els.cfgCellH.value = data.cfgCellH;
-                if (data.cfgGapX !== undefined) els.cfgGapX.value = data.cfgGapX;
-                if (data.cfgGapY !== undefined) els.cfgGapY.value = data.cfgGapY;
-                if (data.cfgStartCell) els.cfgStartCell.value = data.cfgStartCell;
-                if (typeof data.cfgCutLines === 'boolean') els.cfgCutLines.checked = data.cfgCutLines;
-                if (data.cfgOffsetX !== undefined) els.cfgOffsetX.value = data.cfgOffsetX;
-                if (data.cfgOffsetY !== undefined) els.cfgOffsetY.value = data.cfgOffsetY;
-                if (typeof data.showLabel === 'boolean') els.showLabel.checked = data.showLabel;
-                if (typeof data.showSublabel === 'boolean') els.showSublabel.checked = data.showSublabel;
-                if (typeof data.displayValue === 'boolean') els.displayValue.checked = data.displayValue;
-                if (data.fontSize) {
-                    els.fontSize.value = data.fontSize;
-                    els.valFontSize.textContent = `${data.fontSize}px`;
-                }
-                document.getElementById('skip-cells-box').classList.toggle('hidden', currentMode === 'thermal');
-                syncGeometryAndPrintCss();
-                return true;
-            } catch (e) {
-                return false;
-            }
-        }
-
-        // ==========================================
-        // 逐行輸入 + 張數 + 逐行獨立編碼下拉選單 + 副標題
-        // ==========================================
-        function buildFormatSelectOptionsHtml(selectedFmt) {
-            return BARCODE_FORMAT_OPTIONS.map(opt =>
-                `<option value="${opt.value}" ${opt.value === selectedFmt ? 'selected' : ''}>${opt.label}</option>`
-            ).join('');
-        }
-
-        function getFormatBadgeStyle(fmt) {
-            if (fmt === 'QRCODE') return 'bg-purple-100 text-purple-800 border-purple-300';
-            if (fmt === 'EAN13' || fmt === 'EAN8' || fmt === 'UPC') return 'bg-emerald-100 text-emerald-800 border-emerald-300';
-            if (fmt === 'CODE39' || fmt === 'ITF14') return 'bg-amber-100 text-amber-800 border-amber-300';
-            return 'bg-indigo-100 text-indigo-800 border-indigo-300';
-        }
-
-        function renderRowsList() {
-            els.rowsContainer.innerHTML = '';
-            rowItems.forEach((item, index) => {
-                const fmt = normalizeItemFormat(item);
-                item.format = fmt;
-                const isQR = fmt === 'QRCODE';
-                const selectStyle = getFormatBadgeStyle(fmt);
-
-                const rowDiv = document.createElement('div');
-                rowDiv.className = 'p-2.5 bg-slate-50/90 hover:bg-indigo-50/40 border border-slate-200 rounded-xl transition-colors';
-                rowDiv.innerHTML = `
-                    <div class="flex flex-col gap-1.5">
-                        <div class="flex items-center gap-1.5">
-                            <span class="text-[11px] font-mono font-bold text-slate-400 w-4 text-center shrink-0">${index + 1}</span>
-                            <select data-field="format" data-uid="${item.uid}" title="選擇此行專屬條碼格式"
-                                class="px-1.5 py-1.5 sm:py-1 rounded-lg text-xs sm:text-[11px] font-bold shrink-0 border outline-none cursor-pointer ${selectStyle}">
-                                ${buildFormatSelectOptionsHtml(fmt)}
-                            </select>
-                            <input type="text" data-field="code" data-uid="${item.uid}" value="${escapeAttr(item.code)}" placeholder="${isQR ? '輸入網址或 QR 內容' : '條碼編號 (如 489...)'}"
-                                class="flex-1 min-w-0 px-2.5 py-1.5 text-base sm:text-xs font-mono font-semibold bg-white border border-slate-300 rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none">
-                            <button type="button" data-action="del" data-uid="${item.uid}" title="刪除此行" class="w-8 h-8 sm:w-6 sm:h-6 flex items-center justify-center text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors shrink-0">✕</button>
-                        </div>
-                        <div class="flex items-center gap-1.5 pl-5">
-                            <input type="text" data-field="label" data-uid="${item.uid}" value="${escapeAttr(item.label)}" placeholder="上方品名（選填）"
-                                class="flex-1 min-w-0 px-2.5 py-1.5 text-base sm:text-xs bg-white border border-slate-200 rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none text-slate-700">
-                            <div class="flex items-center bg-white border border-indigo-200 rounded-lg overflow-hidden shrink-0 shadow-2xs">
-                                <button type="button" data-action="dec" data-uid="${item.uid}" class="w-8 h-8 sm:w-7 sm:h-7 flex items-center justify-center bg-slate-50 hover:bg-indigo-100 active:bg-indigo-200 text-slate-700 font-bold text-base select-none">−</button>
-                                <input type="number" data-field="qty" data-uid="${item.uid}" value="${item.qty}" min="1" max="999"
-                                    class="w-11 sm:w-10 text-center text-base sm:text-xs font-mono font-bold text-indigo-700 border-x border-slate-200 py-1 outline-none">
-                                <button type="button" data-action="inc" data-uid="${item.uid}" class="w-8 h-8 sm:w-7 sm:h-7 flex items-center justify-center bg-slate-50 hover:bg-indigo-100 active:bg-indigo-200 text-slate-700 font-bold text-base select-none">+</button>
-                            </div>
-                        </div>
-                        <div class="flex items-center gap-1.5 pl-5">
-                            <input type="text" data-field="sublabel" data-uid="${item.uid}" value="${escapeAttr(item.sublabel || '')}" placeholder="副標題：價格 / 淨重 / 食用期限（選填）"
-                                class="flex-1 min-w-0 px-2.5 py-1 text-base sm:text-[11px] bg-white border border-slate-200 rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none text-slate-600">
-                        </div>
-                    </div>
-                `;
-                els.rowsContainer.appendChild(rowDiv);
-            });
-            updateCapacityStatus();
-        }
-
-        function handleRowFieldUpdate(e) {
-            const uid = parseInt(e.target.dataset.uid, 10);
-            const field = e.target.dataset.field;
-            if (!uid || !field) return;
-            const item = rowItems.find(r => r.uid === uid);
-            if (!item) return;
-
-            if (field === 'code') item.code = e.target.value;
-            if (field === 'label') item.label = e.target.value;
-            if (field === 'sublabel') item.sublabel = e.target.value;
-            if (field === 'format') {
-                item.format = normalizeItemFormat({ format: e.target.value });
-                e.target.className = `px-1.5 py-1.5 sm:py-1 rounded-lg text-xs sm:text-[11px] font-bold shrink-0 border outline-none cursor-pointer ${getFormatBadgeStyle(item.format)}`;
-            }
-            if (field === 'qty') {
-                item.qty = Math.max(1, Math.min(999, parseInt(e.target.value, 10) || 1));
-            }
-            syncRowsToTextarea();
-            updateCapacityStatus();
-            renderAll();
-        }
-
-        els.rowsContainer.addEventListener('input', handleRowFieldUpdate);
-        els.rowsContainer.addEventListener('change', handleRowFieldUpdate);
-
-        els.rowsContainer.addEventListener('click', (e) => {
-            const btn = e.target.closest('button[data-action]');
-            if (!btn) return;
-            const uid = parseInt(btn.dataset.uid, 10);
-            const action = btn.dataset.action;
-            const idx = rowItems.findIndex(r => r.uid === uid);
-            if (idx === -1) return;
-
-            if (action === 'dec') {
-                rowItems[idx].qty = Math.max(1, rowItems[idx].qty - 1);
-                renderRowsList();
-                syncRowsToTextarea();
-                renderAll();
-            } else if (action === 'inc') {
-                rowItems[idx].qty = Math.min(999, rowItems[idx].qty + 1);
-                renderRowsList();
-                syncRowsToTextarea();
-                renderAll();
-            } else if (action === 'del') {
-                if (rowItems.length <= 1) {
-                    rowItems[0].code = '';
-                    rowItems[0].label = '';
-                    rowItems[0].sublabel = '';
-                    rowItems[0].qty = 1;
-                } else {
-                    rowItems.splice(idx, 1);
-                }
-                renderRowsList();
-                syncRowsToTextarea();
-                renderAll();
-            }
-        });
-
-        document.getElementById('btn-add-row').addEventListener('click', () => {
-            const defaultFmt = els.format.value || 'CODE128';
-            rowItems.push({ uid: nextUid++, code: '', label: '', sublabel: '', qty: 1, format: defaultFmt });
-            renderRowsList();
-            els.rowsContainer.scrollTop = els.rowsContainer.scrollHeight;
-        });
-
-        document.getElementById('btn-apply-format-all').addEventListener('click', () => {
-            const targetFmt = els.format.value || 'CODE128';
-            rowItems.forEach(r => r.format = targetFmt);
-            renderRowsList();
-            syncRowsToTextarea();
-            renderAll();
-            showToast(`已將全部行統一改為 ${targetFmt}`);
-        });
-
-        document.querySelectorAll('.bulk-qty-btn').forEach(btn => {
-            btn.addEventListener('click', () => {
-                const q = parseInt(btn.dataset.qty, 10) || 1;
-                rowItems.forEach(r => r.qty = q);
-                renderRowsList();
-                syncRowsToTextarea();
-                renderAll();
-                showToast(`已將全部款式的張數設為 ${q} 張`);
-            });
-        });
-
-        document.getElementById('btn-fill-40').addEventListener('click', () => {
-            const valid = rowItems.filter(r => r.code.trim() !== '');
-            if (valid.length === 0) return showToast('請先輸入至少一條條碼內容', true);
-            const cols = parseInt(els.cfgCols.value, 10) || 4;
-            const rows = parseInt(els.cfgRows.value, 10) || 10;
-            const pageCap = cols * rows;
-            const startCell = Math.max(1, parseInt(els.cfgStartCell.value, 10) || 1);
-            const skipCount = currentMode === 'a4' ? Math.max(0, startCell - 1) : 0;
-            const target = Math.max(1, pageCap - (skipCount % pageCap));
-            const base = Math.floor(target / valid.length);
-            let rem = target % valid.length;
-            valid.forEach(r => {
-                r.qty = base + (rem > 0 ? 1 : 0);
-                if (rem > 0) rem--;
-            });
-            renderRowsList();
-            syncRowsToTextarea();
-            renderAll();
-            showToast(`已自動平均分配，共 ${target} 張剛好填滿本頁剩餘格數！`);
-        });
-
-        function syncRowsToTextarea() {
-            els.batchInput.value = rowItems.map(r => {
-                const sub = r.sublabel || '';
-                const fmt = normalizeItemFormat(r);
-                return `${r.code},${r.label},${sub},${r.qty},${fmt}`;
-            }).join('\n');
-        }
-
-        function parseTextToRows() {
-            const lines = els.batchInput.value.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
-            if (lines.length === 0) return;
-            rowItems = lines.map(line => {
-                let code = line, label = '', sublabel = '', qty = 1, format = els.format.value || 'CODE128';
-                if (line.includes(',')) {
-                    const parts = line.split(',').map(s => s.trim());
-                    code = parts[0] || '';
-                    if (parts.length === 2) {
-                        if (/^\d+$/.test(parts[1]) && parseInt(parts[1], 10) <= 500) {
-                            qty = Math.max(1, parseInt(parts[1], 10));
-                        } else {
-                            label = parts[1];
-                        }
-                    } else if (parts.length === 3) {
-                        label = parts[1] || '';
-                        if (/^\d+$/.test(parts[2])) {
-                            qty = Math.max(1, parseInt(parts[2], 10));
-                        } else {
-                            sublabel = parts[2] || '';
-                        }
-                    } else if (parts.length >= 4) {
-                        label = parts[1] || '';
-                        sublabel = parts[2] || '';
-                        qty = Math.max(1, parseInt(parts[3], 10) || 1);
-                        if (parts[4]) {
-                            format = normalizeItemFormat({ format: parts[4] });
-                        }
-                    }
-                } else if (line.includes('*')) {
-                    const parts = line.split('*');
-                    code = parts[0].trim();
-                    qty = Math.max(1, parseInt(parts[1], 10) || 1);
-                }
-                return { uid: nextUid++, code, label, sublabel, qty, format };
-            });
-            renderRowsList();
-            renderAll();
-        }
-
-        document.getElementById('btn-gen-seq').addEventListener('click', () => {
-            const prefix = document.getElementById('seq-prefix').value;
-            const suffix = document.getElementById('seq-suffix').value;
-            const start = parseInt(document.getElementById('seq-start').value, 10) || 1;
-            const end = parseInt(document.getElementById('seq-end').value, 10) || 10;
-            const pad = parseInt(document.getElementById('seq-pad').value, 10) || 0;
-            const qty = Math.max(1, parseInt(document.getElementById('seq-qty').value, 10) || 1);
-            const labelBase = document.getElementById('seq-label').value.trim();
-            const seqFmt = document.getElementById('seq-format').value || 'CODE128';
-
-            const count = Math.abs(end - start) + 1;
-            if (count > 200) return showToast('單次序號上限為 200 組', true);
-
-            const step = start <= end ? 1 : -1;
-            const newRows = [];
-            for (let i = 0; i < count; i++) {
-                const numStr = String(start + i * step).padStart(pad, '0');
-                newRows.push({
-                    uid: nextUid++,
-                    code: `${prefix}${numStr}${suffix}`,
-                    label: labelBase ? `${labelBase} #${numStr}` : '',
-                    sublabel: '',
-                    qty,
-                    format: seqFmt
-                });
-            }
-            rowItems = newRows;
-            renderRowsList();
-            syncRowsToTextarea();
-            renderAll();
-            switchInputTab('rows');
-            showToast(`已生成 ${newRows.length} 組 ${seqFmt} 序號（每組 ${qty} 張）`);
-        });
-
-        // ==========================================
-        // 自動日期與保質期推算工具
-        // ==========================================
-        function formatDateByPattern(dateObj, pattern) {
-            const y = dateObj.getFullYear();
-            const m = String(dateObj.getMonth() + 1).padStart(2, '0');
-            const d = String(dateObj.getDate()).padStart(2, '0');
-            if (pattern === 'YYYY/MM/DD') return `${y}/${m}/${d}`;
-            if (pattern === 'DD/MM/YYYY') return `${d}/${m}/${y}`;
-            if (pattern === 'YYYYMMDD') return `${y}${m}${d}`;
-            return `${y}-${m}-${d}`;
-        }
-
-        function toInputDateStr(dateObj) {
-            const y = dateObj.getFullYear();
-            const m = String(dateObj.getMonth() + 1).padStart(2, '0');
-            const d = String(dateObj.getDate()).padStart(2, '0');
-            return `${y}-${m}-${d}`;
-        }
-
-        const customExpiryInput = document.getElementById('custom-expiry-date');
-        const datePrefixSelect = document.getElementById('date-prefix-select');
-        if (customExpiryInput) {
-            const defaultExp = new Date();
-            defaultExp.setDate(defaultExp.getDate() + 30);
-            customExpiryInput.value = toInputDateStr(defaultExp);
-        }
-
-        function applyDateTextToRows(formatted) {
-            rowItems.forEach(r => {
-                if (r.code.trim() !== '') {
-                    r.sublabel = formatted;
-                }
-            });
-            els.showSublabel.checked = true;
-            renderRowsList();
-            syncRowsToTextarea();
-            renderAll();
-            showToast(`已將「${formatted}」套用至所有貨品副標題`);
-        }
-
-        document.getElementById('btn-apply-custom-date')?.addEventListener('click', () => {
-            if (!customExpiryInput || !customExpiryInput.value) {
-                return showToast('請先選擇日期', true);
-            }
-            const [y, m, d] = customExpiryInput.value.split('-').map(Number);
-            const pickedDate = new Date(y, m - 1, d);
-            const pattern = document.getElementById('date-format-select').value;
-            const prefixText = datePrefixSelect ? datePrefixSelect.value : '此日期前最佳: ';
-            applyDateTextToRows(`${prefixText}${formatDateByPattern(pickedDate, pattern)}`);
-        });
-
-        document.querySelectorAll('.date-quick-btn').forEach(btn => {
-            btn.addEventListener('click', () => {
-                const action = btn.dataset.dateAction;
-                const pattern = document.getElementById('date-format-select').value;
-                const targetDate = new Date();
-                let prefixText = '';
-
-                if (action === 'mfg') {
-                    prefixText = '生產日期: ';
-                    if (datePrefixSelect) datePrefixSelect.value = '生產日期: ';
-                } else if (action.startsWith('exp-')) {
-                    const addDays = parseInt(action.split('-')[1], 10) || 0;
-                    targetDate.setDate(targetDate.getDate() + addDays);
-                    prefixText = (datePrefixSelect && !datePrefixSelect.value.startsWith('生產') && !datePrefixSelect.value.startsWith('MFG'))
-                        ? datePrefixSelect.value
-                        : '此日期前最佳: ';
-                }
-
-                if (customExpiryInput) {
-                    customExpiryInput.value = toInputDateStr(targetDate);
-                }
-                applyDateTextToRows(`${prefixText}${formatDateByPattern(targetDate, pattern)}`);
-            });
-        });
-
-        // ==========================================
-        // 鏡頭掃描條碼
+        // 鏡頭掃描條碼（支援連續自動對焦、點擊重對焦、變焦與補光燈）
         // ==========================================
         const scannerModal = document.getElementById('scanner-modal');
+        const scannerViewportWrap = document.getElementById('scanner-viewport-wrap');
+        const focusReticle = document.getElementById('focus-reticle');
+        const btnRefocusCam = document.getElementById('btn-refocus-cam');
+        const btnToggleTorch = document.getElementById('btn-toggle-torch');
+        const camZoomRow = document.getElementById('cam-zoom-row');
+        const camZoomSlider = document.getElementById('cam-zoom-slider');
+        const camZoomVal = document.getElementById('cam-zoom-val');
+        let torchOn = false;
+
+        function getActiveVideoTrack() {
+            const videoEl = document.querySelector('#qr-reader video');
+            if (!videoEl || !videoEl.srcObject) return null;
+            const tracks = videoEl.srcObject.getVideoTracks();
+            return tracks && tracks.length > 0 ? tracks[0] : null;
+        }
+
+        async function applyCameraFocusAndCapabilities() {
+            const track = getActiveVideoTrack();
+            if (!track || typeof track.getCapabilities !== 'function') return;
+
+            const caps = track.getCapabilities() || {};
+            const advancedConstraints = [];
+
+            // 1. 優先啟用連續自動對焦 (continuous autofocus)
+            if (Array.isArray(caps.focusMode)) {
+                if (caps.focusMode.includes('continuous')) {
+                    advancedConstraints.push({ focusMode: 'continuous' });
+                } else if (caps.focusMode.includes('single-shot')) {
+                    advancedConstraints.push({ focusMode: 'single-shot' });
+                }
+            }
+
+            // 2. 檢查是否支援鏡頭變焦 (Zoom)
+            if (caps.zoom && typeof caps.zoom.min === 'number' && typeof caps.zoom.max === 'number' && caps.zoom.max > caps.zoom.min) {
+                camZoomRow.classList.remove('hidden');
+                camZoomRow.classList.add('flex');
+                camZoomSlider.min = caps.zoom.min;
+                camZoomSlider.max = Math.min(4, caps.zoom.max);
+                camZoomSlider.step = caps.zoom.step || 0.1;
+                const defaultZoom = Math.min(caps.zoom.max, Math.max(caps.zoom.min, 1.3));
+                camZoomSlider.value = defaultZoom;
+                camZoomVal.textContent = `${Number(defaultZoom).toFixed(1)}x`;
+                advancedConstraints.push({ zoom: defaultZoom });
+            } else {
+                camZoomRow.classList.add('hidden');
+                camZoomRow.classList.remove('flex');
+            }
+
+            // 3. 檢查是否支援補光燈 / 手電筒 (Torch)
+            if (caps.torch) {
+                btnToggleTorch.classList.remove('hidden');
+            } else {
+                btnToggleTorch.classList.add('hidden');
+            }
+
+            if (advancedConstraints.length > 0) {
+                try {
+                    await track.applyConstraints({ advanced: advancedConstraints });
+                } catch (e) {}
+            }
+        }
+
+        async function triggerManualRefocus(clientX, clientY) {
+            const rect = scannerViewportWrap.getBoundingClientRect();
+            const posX = clientX ? (clientX - rect.left) : rect.width / 2;
+            const posY = clientY ? (clientY - rect.top) : rect.height / 2;
+
+            focusReticle.style.left = `${posX}px`;
+            focusReticle.style.top = `${posY}px`;
+            focusReticle.classList.remove('hidden');
+            focusReticle.style.transform = 'scale(1.25)';
+            setTimeout(() => { focusReticle.style.transform = 'scale(1)'; }, 60);
+            clearTimeout(window._reticleTimer);
+            window._reticleTimer = setTimeout(() => { focusReticle.classList.add('hidden'); }, 1200);
+
+            const track = getActiveVideoTrack();
+            if (!track || typeof track.getCapabilities !== 'function') return;
+            const caps = track.getCapabilities() || {};
+
+            try {
+                if (Array.isArray(caps.focusMode)) {
+                    if (caps.focusMode.includes('single-shot')) {
+                        await track.applyConstraints({ advanced: [{ focusMode: 'single-shot' }] });
+                        if (caps.focusMode.includes('continuous')) {
+                            setTimeout(() => {
+                                track.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }).catch(() => {});
+                            }, 600);
+                        }
+                    } else if (caps.focusMode.includes('continuous')) {
+                        await track.applyConstraints({ advanced: [{ focusMode: 'continuous' }] });
+                    }
+                }
+            } catch (e) {}
+        }
+
+        scannerViewportWrap?.addEventListener('click', (e) => {
+            triggerManualRefocus(e.clientX, e.clientY);
+        });
+
+        btnRefocusCam?.addEventListener('click', () => {
+            triggerManualRefocus();
+            showToast('已觸發鏡頭重新對焦');
+        });
+
+        camZoomSlider?.addEventListener('input', async (e) => {
+            const z = parseFloat(e.target.value) || 1;
+            camZoomVal.textContent = `${z.toFixed(1)}x`;
+            const track = getActiveVideoTrack();
+            if (track) {
+                try {
+                    await track.applyConstraints({ advanced: [{ zoom: z }] });
+                } catch (err) {}
+            }
+        });
+
+        btnToggleTorch?.addEventListener('click', async () => {
+            const track = getActiveVideoTrack();
+            if (!track) return;
+            torchOn = !torchOn;
+            try {
+                await track.applyConstraints({ advanced: [{ torch: torchOn }] });
+                btnToggleTorch.className = torchOn
+                    ? 'py-1.5 px-3 bg-amber-600 ring-2 ring-amber-300 text-white text-xs font-bold rounded-lg flex items-center justify-center gap-1 transition-colors'
+                    : 'py-1.5 px-3 bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold rounded-lg flex items-center justify-center gap-1 transition-colors';
+            } catch (err) {
+                torchOn = false;
+            }
+        });
+
         document.getElementById('btn-open-scanner').addEventListener('click', () => {
             scannerModal.classList.remove('hidden');
+            torchOn = false;
             const statusEl = document.getElementById('scanner-status');
-            statusEl.textContent = '正在啟動鏡頭，請允許瀏覽器使用相機權限...';
+            statusEl.textContent = '正在啟動高清自動對焦鏡頭，請允許相機權限...';
 
             if (typeof Html5Qrcode === 'undefined') {
                 statusEl.textContent = '鏡頭掃描元件載入失敗，請檢查網絡連線。';
@@ -1429,7 +925,17 @@
             html5QrScanner = new Html5Qrcode('qr-reader');
             html5QrScanner.start(
                 { facingMode: 'environment' },
-                { fps: 10, qrbox: { width: 240, height: 150 } },
+                {
+                    fps: 15,
+                    qrbox: { width: 250, height: 150 },
+                    aspectRatio: 1.333333,
+                    videoConstraints: {
+                        facingMode: 'environment',
+                        width: { ideal: 1920 },
+                        height: { ideal: 1080 },
+                        focusMode: { ideal: 'continuous' }
+                    }
+                },
                 (decodedText) => {
                     const isUrl = /^https?:\/\//i.test(decodedText) || decodedText.length > 24;
                     const isEan13 = /^\d{13}$/.test(decodedText);
@@ -1461,13 +967,17 @@
                     closeScannerModal();
                 },
                 () => {}
-            ).catch(() => {
+            ).then(() => {
+                statusEl.textContent = '對焦已啟動：可點擊畫面指定對焦位置，或拉動變焦放大細條碼。';
+                setTimeout(applyCameraFocusAndCapabilities, 350);
+            }).catch(() => {
                 statusEl.textContent = '無法開啟鏡頭（請確認使用 HTTPS 網址並允許相機權限）。';
             });
         });
 
         function closeScannerModal() {
             scannerModal.classList.add('hidden');
+            torchOn = false;
             if (html5QrScanner) {
                 html5QrScanner.stop().then(() => {
                     html5QrScanner.clear();
