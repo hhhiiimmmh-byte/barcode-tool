@@ -258,19 +258,6 @@
                     </div>
                 </div>
 
-                <!-- 模式分頁切換 -->
-                <div class="flex bg-slate-100 p-1 rounded-lg mb-2.5">
-                    <button type="button" id="tab-rows" class="flex-1 py-1.5 text-xs font-semibold rounded-md bg-white text-indigo-600 shadow-xs transition-all">
-                        逐行＋獨立編碼 (推薦)
-                    </button>
-                    <button type="button" id="tab-text" class="flex-1 py-1.5 text-xs font-medium rounded-md text-slate-600 hover:text-slate-900 transition-all">
-                        文字批量貼上
-                    </button>
-                    <button type="button" id="tab-seq" class="flex-1 py-1.5 text-xs font-medium rounded-md text-slate-600 hover:text-slate-900 transition-all">
-                        連續序號
-                    </button>
-                </div>
-
                 <!-- 手機鏡頭掃描條碼 & 常用模板庫快捷工具列 -->
                 <div class="grid grid-cols-2 gap-1.5 mb-2.5">
                     <button type="button" id="btn-open-scanner" class="py-1.5 px-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition-colors">
@@ -725,6 +712,7 @@
         let savedTemplates = [];
         let expandedTickets = [];
         let html5QrScanner = null;
+        let isScanProcessing = false;
 
         const LAYOUT_PRESETS = {
             'a4-52.5x29.7': { mode: 'a4', cols: 4, rows: 10, cellW: 52.5, cellH: 29.7, gapX: 0, gapY: 0 },
@@ -915,6 +903,7 @@
         document.getElementById('btn-open-scanner').addEventListener('click', () => {
             scannerModal.classList.remove('hidden');
             torchOn = false;
+            isScanProcessing = false;
             const statusEl = document.getElementById('scanner-status');
             statusEl.textContent = '正在啟動高清自動對焦鏡頭，請允許相機權限...';
 
@@ -927,7 +916,7 @@
                 { facingMode: 'environment' },
                 {
                     fps: 15,
-                    qrbox: { width: 250, height: 150 },
+                    qrbox: { width: 260, height: 160 },
                     aspectRatio: 1.333333,
                     videoConstraints: {
                         facingMode: 'environment',
@@ -936,33 +925,61 @@
                         focusMode: { ideal: 'continuous' }
                     }
                 },
-                (decodedText) => {
-                    const isUrl = /^https?:\/\//i.test(decodedText) || decodedText.length > 24;
-                    const isEan13 = /^\d{13}$/.test(decodedText);
-                    const detectedFmt = isUrl ? 'QRCODE' : (isEan13 ? 'EAN13' : 'CODE128');
+                (decodedText, decodedResult) => {
+                    if (isScanProcessing) return;
+                    const cleanScanned = String(decodedText || '').trim();
+                    if (!cleanScanned) return;
+                    isScanProcessing = true;
 
-                    const existing = rowItems.find(r => r.code === decodedText);
+                    // 震動反饋（支援手機）
+                    if (navigator.vibrate) {
+                        try { navigator.vibrate(80); } catch (e) {}
+                    }
+
+                    // 優先根據掃描器回傳的真實條碼類型自動選擇編碼格式
+                    const rawFmtName = (decodedResult && decodedResult.result && decodedResult.result.format && decodedResult.result.format.formatName)
+                        ? String(decodedResult.result.format.formatName).toUpperCase()
+                        : '';
+                    let detectedFmt = 'CODE128';
+                    if (rawFmtName.includes('QR')) detectedFmt = 'QRCODE';
+                    else if (rawFmtName.includes('EAN_13') || /^\d{13}$/.test(cleanScanned)) detectedFmt = 'EAN13';
+                    else if (rawFmtName.includes('EAN_8') || /^\d{8}$/.test(cleanScanned)) detectedFmt = 'EAN8';
+                    else if (rawFmtName.includes('UPC_A') || /^\d{12}$/.test(cleanScanned)) detectedFmt = 'UPC';
+                    else if (rawFmtName.includes('CODE_39')) detectedFmt = 'CODE39';
+                    else if (rawFmtName.includes('ITF')) detectedFmt = 'ITF14';
+                    else if (/^https?:\/\//i.test(cleanScanned) || cleanScanned.length > 26) detectedFmt = 'QRCODE';
+
+                    let targetUid = null;
+                    const existing = rowItems.find(r => r.code.trim() === cleanScanned);
                     if (existing) {
                         existing.qty += 1;
-                        showToast(`已掃描「${decodedText}」，張數 +1（目前 ${existing.qty} 張）`);
+                        targetUid = existing.uid;
+                        showToast(`已掃描「${cleanScanned}」，張數 +1（目前 ${existing.qty} 張）`);
                     } else {
                         if (rowItems.length === 1 && !rowItems[0].code.trim()) {
-                            rowItems[0].code = decodedText;
+                            rowItems[0].code = cleanScanned;
                             rowItems[0].format = detectedFmt;
+                            targetUid = rowItems[0].uid;
                         } else {
+                            targetUid = nextUid++;
                             rowItems.push({
-                                uid: nextUid++,
-                                code: decodedText,
+                                uid: targetUid,
+                                code: cleanScanned,
                                 label: '',
                                 sublabel: '',
                                 qty: 1,
                                 format: detectedFmt
                             });
                         }
-                        showToast(`成功掃描 (${detectedFmt})：${decodedText}`);
+                        showToast(`已自動填入 (${detectedFmt})：${cleanScanned}`);
                     }
-                    renderRowsList();
+
+                    // 自動切回「逐行＋獨立編碼」分頁與手機編輯視圖，並捲動高亮該列
+                    switchInputTab('rows');
+                    if (window.innerWidth < 1024) setMobileView('edit');
+                    renderRowsList(targetUid);
                     syncRowsToTextarea();
+                    saveStateToLocal();
                     renderAll();
                     closeScannerModal();
                 },
@@ -978,6 +995,7 @@
         function closeScannerModal() {
             scannerModal.classList.add('hidden');
             torchOn = false;
+            isScanProcessing = false;
             if (html5QrScanner) {
                 html5QrScanner.stop().then(() => {
                     html5QrScanner.clear();
@@ -988,6 +1006,541 @@
             }
         }
         document.getElementById('btn-close-scanner').addEventListener('click', closeScannerModal);
+
+        // ==========================================
+        // 核心列表渲染、幾何尺寸、記憶與工具列控制
+        // ==========================================
+        function getCellSizeInMm() {
+            const rawW = parseFloat(els.cfgCellW.value) || 52.5;
+            const rawH = parseFloat(els.cfgCellH.value) || 29.7;
+            if (currentUnit === 'inch') {
+                return {
+                    wMm: Math.round(rawW * 25.4 * 100) / 100,
+                    hMm: Math.round(rawH * 25.4 * 100) / 100
+                };
+            }
+            return { wMm: rawW, hMm: rawH };
+        }
+
+        function setCellSizeFromMm(wMm, hMm) {
+            if (currentUnit === 'inch') {
+                els.cfgCellW.value = (wMm / 25.4).toFixed(3);
+                els.cfgCellH.value = (hMm / 25.4).toFixed(3);
+            } else {
+                els.cfgCellW.value = Number(wMm.toFixed(2));
+                els.cfgCellH.value = Number(hMm.toFixed(2));
+            }
+        }
+
+        function getGridGeometry() {
+            const cols = Math.max(1, parseInt(els.cfgCols.value, 10) || 4);
+            const rows = Math.max(1, parseInt(els.cfgRows.value, 10) || 10);
+            const { wMm, hMm } = getCellSizeInMm();
+            const gapX = Math.max(0, parseFloat(els.cfgGapX.value) || 0);
+            const gapY = Math.max(0, parseFloat(els.cfgGapY.value) || 0);
+            const startCell = Math.max(1, parseInt(els.cfgStartCell.value, 10) || 1);
+
+            if (currentMode === 'thermal') {
+                return {
+                    mode: 'thermal',
+                    cols: 1,
+                    rows: 1,
+                    cellW: wMm,
+                    cellH: hMm,
+                    gapX: 0,
+                    gapY: 0,
+                    marginX: 0,
+                    marginY: 0,
+                    pageW: wMm,
+                    pageH: hMm,
+                    startCell: 1
+                };
+            }
+
+            const totalGridW = cols * wMm + (cols - 1) * gapX;
+            const totalGridH = rows * hMm + (rows - 1) * gapY;
+            const marginX = Math.max(0, (210 - totalGridW) / 2);
+            const marginY = Math.max(0, (297 - totalGridH) / 2);
+
+            return {
+                mode: 'a4',
+                cols,
+                rows,
+                cellW: wMm,
+                cellH: hMm,
+                gapX,
+                gapY,
+                marginX,
+                marginY,
+                pageW: 210,
+                pageH: 297,
+                startCell
+            };
+        }
+
+        function syncGeometryAndPrintCss() {
+            const g = getGridGeometry();
+            if (els.printPageStyle) {
+                els.printPageStyle.textContent = `@media print { @page { size: ${g.pageW}mm ${g.pageH}mm; margin: 0mm; } }`;
+            }
+            if (els.layoutSummaryText) {
+                if (g.mode === 'thermal') {
+                    els.layoutSummaryText.textContent = `熱感應單張標籤機 · 每張 ${g.cellW}×${g.cellH}mm`;
+                } else {
+                    els.layoutSummaryText.textContent = `A4 紙張 (210×297mm) · ${g.cols} 欄 × ${g.rows} 列 = 每頁 ${g.cols * g.rows} 格 (${g.cellW}×${g.cellH}mm)`;
+                }
+            }
+            saveStateToLocal();
+            return g;
+        }
+
+        function applyLayoutPreset(presetKey, silent = false) {
+            const p = LAYOUT_PRESETS[presetKey];
+            if (!p) return;
+            currentPreset = presetKey;
+            currentMode = p.mode;
+            els.cfgCols.value = p.cols;
+            els.cfgRows.value = p.rows;
+            setCellSizeFromMm(p.cellW, p.cellH);
+            els.cfgGapX.value = p.gapX;
+            els.cfgGapY.value = p.gapY;
+
+            document.querySelectorAll('.preset-btn').forEach(btn => {
+                const isMatch = btn.dataset.preset === presetKey;
+                btn.className = isMatch
+                    ? 'preset-btn py-2 px-2 text-xs font-semibold rounded-lg border-2 border-indigo-600 bg-indigo-50 text-indigo-700 text-left transition-all'
+                    : 'preset-btn py-2 px-2 text-xs font-semibold rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 text-left transition-all';
+            });
+
+            document.getElementById('skip-cells-box')?.classList.toggle('hidden', currentMode === 'thermal');
+            if (!silent) renderAll();
+        }
+
+        function renderRowsList(highlightUid = null) {
+            if (!els.rowsContainer) return;
+            els.rowsContainer.innerHTML = rowItems.map((item, index) => {
+                const fmt = normalizeItemFormat(item);
+                const isHighlighted = highlightUid !== null && item.uid === highlightUid;
+                const optionsHtml = BARCODE_FORMAT_OPTIONS.map(opt =>
+                    `<option value="${opt.value}" ${fmt === opt.value ? 'selected' : ''}>${opt.label}</option>`
+                ).join('');
+
+                return `
+                    <div data-uid="${item.uid}" class="row-card p-2.5 rounded-xl border transition-all ${isHighlighted ? 'border-emerald-500 bg-emerald-50/70 ring-2 ring-emerald-300' : 'border-slate-200 bg-slate-50/70 hover:border-slate-300'}">
+                        <div class="flex items-center gap-1.5 mb-1.5">
+                            <span class="text-[11px] font-mono font-bold text-slate-400 w-4 shrink-0">#${index + 1}</span>
+                            <select data-field="format" class="text-xs font-bold bg-white border border-slate-300 text-indigo-700 rounded-lg px-1.5 py-1.5 outline-none focus:ring-2 focus:ring-indigo-500 shrink-0">
+                                ${optionsHtml}
+                            </select>
+                            <input type="text" data-field="code" value="${escapeAttr(item.code)}" placeholder="輸入或掃描條碼 / 網址" class="flex-1 min-w-0 px-2.5 py-1.5 text-sm font-mono bg-white border border-slate-300 rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none">
+                            <button type="button" data-action="remove-row" class="p-1.5 text-slate-400 hover:text-rose-600 rounded-lg shrink-0" title="刪除此行">✕</button>
+                        </div>
+                        <div class="flex flex-wrap sm:flex-nowrap items-center gap-1.5 pl-5">
+                            <input type="text" data-field="label" value="${escapeAttr(item.label)}" placeholder="上方品名（選填）" class="flex-1 min-w-[110px] px-2 py-1 text-xs bg-white border border-slate-200 rounded-md focus:ring-1 focus:ring-indigo-500 outline-none">
+                            <input type="text" data-field="sublabel" value="${escapeAttr(item.sublabel || '')}" placeholder="副標題/到期日/價格" class="flex-1 min-w-[110px] px-2 py-1 text-xs bg-white border border-slate-200 rounded-md focus:ring-1 focus:ring-indigo-500 outline-none">
+                            <div class="inline-flex items-center bg-white border border-slate-300 rounded-lg overflow-hidden shrink-0 ml-auto">
+                                <button type="button" data-action="dec-qty" class="w-7 h-7 flex items-center justify-center text-slate-600 hover:bg-slate-100 font-bold text-sm">−</button>
+                                <input type="number" data-field="qty" value="${item.qty}" min="1" max="999" class="w-10 text-center text-xs font-mono font-bold text-indigo-700 border-x border-slate-200 py-1 outline-none">
+                                <button type="button" data-action="inc-qty" class="w-7 h-7 flex items-center justify-center text-slate-600 hover:bg-slate-100 font-bold text-sm">+</button>
+                            </div>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+
+            if (highlightUid !== null) {
+                const targetEl = els.rowsContainer.querySelector(`[data-uid="${highlightUid}"]`);
+                if (targetEl) {
+                    targetEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+                }
+            }
+        }
+
+        function syncRowsToTextarea() {
+            if (!els.batchInput) return;
+            els.batchInput.value = rowItems
+                .filter(r => r.code.trim() || r.label.trim())
+                .map(r => `${r.code},${r.label},${r.sublabel || ''},${r.qty},${normalizeItemFormat(r)}`)
+                .join('\n');
+        }
+
+        function parseTextToRows() {
+            const lines = (els.batchInput.value || '').split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+            if (lines.length === 0) {
+                rowItems = [{ uid: nextUid++, code: '', label: '', sublabel: '', qty: 1, format: 'CODE128' }];
+                renderRowsList();
+                renderAll();
+                return;
+            }
+            rowItems = lines.map((line, i) => {
+                const parts = line.split(',').map(p => p.trim());
+                return {
+                    uid: nextUid + i,
+                    code: parts[0] || '',
+                    label: parts[1] || '',
+                    sublabel: parts[2] || '',
+                    qty: Math.max(1, parseInt(parts[3], 10) || 1),
+                    format: normalizeItemFormat({ format: parts[4] || 'CODE128' })
+                };
+            });
+            nextUid += lines.length + 5;
+            renderRowsList();
+            renderAll();
+        }
+
+        // 逐行列表事件委派
+        els.rowsContainer?.addEventListener('input', (e) => {
+            const card = e.target.closest('[data-uid]');
+            if (!card) return;
+            const uid = parseInt(card.dataset.uid, 10);
+            const item = rowItems.find(r => r.uid === uid);
+            if (!item) return;
+
+            const field = e.target.dataset.field;
+            if (field === 'code') item.code = e.target.value;
+            else if (field === 'label') item.label = e.target.value;
+            else if (field === 'sublabel') item.sublabel = e.target.value;
+            else if (field === 'qty') item.qty = Math.max(1, parseInt(e.target.value, 10) || 1);
+
+            syncRowsToTextarea();
+            renderAll();
+        });
+
+        els.rowsContainer?.addEventListener('change', (e) => {
+            const card = e.target.closest('[data-uid]');
+            if (!card) return;
+            const uid = parseInt(card.dataset.uid, 10);
+            const item = rowItems.find(r => r.uid === uid);
+            if (!item) return;
+
+            if (e.target.dataset.field === 'format') {
+                item.format = normalizeItemFormat({ format: e.target.value });
+                syncRowsToTextarea();
+                renderAll();
+            }
+        });
+
+        els.rowsContainer?.addEventListener('click', (e) => {
+            const btn = e.target.closest('button[data-action]');
+            if (!btn) return;
+            const card = btn.closest('[data-uid]');
+            if (!card) return;
+            const uid = parseInt(card.dataset.uid, 10);
+            const idx = rowItems.findIndex(r => r.uid === uid);
+            if (idx === -1) return;
+
+            const action = btn.dataset.action;
+            if (action === 'inc-qty') {
+                rowItems[idx].qty += 1;
+            } else if (action === 'dec-qty') {
+                rowItems[idx].qty = Math.max(1, rowItems[idx].qty - 1);
+            } else if (action === 'remove-row') {
+                if (rowItems.length <= 1) {
+                    rowItems[0] = { uid: nextUid++, code: '', label: '', sublabel: '', qty: 1, format: 'CODE128' };
+                } else {
+                    rowItems.splice(idx, 1);
+                }
+            }
+            renderRowsList();
+            syncRowsToTextarea();
+            renderAll();
+        });
+
+        document.getElementById('btn-add-row')?.addEventListener('click', () => {
+            const newId = nextUid++;
+            rowItems.push({ uid: newId, code: '', label: '', sublabel: '', qty: 1, format: els.format.value || 'CODE128' });
+            renderRowsList(newId);
+            renderAll();
+        });
+
+        // 全批快捷張數與平均填滿本頁
+        document.querySelectorAll('.bulk-qty-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const q = Math.max(1, parseInt(btn.dataset.qty, 10) || 1);
+                rowItems.forEach(r => { r.qty = q; });
+                renderRowsList();
+                syncRowsToTextarea();
+                renderAll();
+                showToast(`已將全部款式設為每款 ${q} 張`);
+            });
+        });
+
+        document.getElementById('btn-fill-40')?.addEventListener('click', () => {
+            const validRows = rowItems.filter(r => r.code.trim());
+            if (validRows.length === 0) return showToast('請先輸入至少一款條碼', true);
+            const g = getGridGeometry();
+            const pageCap = g.mode === 'thermal' ? 40 : (g.cols * g.rows);
+            const skipCount = g.mode === 'a4' ? Math.max(0, g.startCell - 1) : 0;
+            const availableSlots = Math.max(validRows.length, pageCap - (skipCount % pageCap));
+            const baseQty = Math.floor(availableSlots / validRows.length);
+            let remainder = availableSlots % validRows.length;
+
+            validRows.forEach(r => {
+                r.qty = baseQty + (remainder > 0 ? 1 : 0);
+                if (remainder > 0) remainder--;
+            });
+            renderRowsList();
+            syncRowsToTextarea();
+            renderAll();
+            showToast(`已自動平均分配為 ${availableSlots} 張填滿版面`);
+        });
+
+        // 連續序號生成
+        document.getElementById('btn-gen-seq')?.addEventListener('click', () => {
+            const prefix = document.getElementById('seq-prefix').value || '';
+            const suffix = document.getElementById('seq-suffix').value || '';
+            const start = parseInt(document.getElementById('seq-start').value, 10) || 1;
+            const end = parseInt(document.getElementById('seq-end').value, 10) || 10;
+            const pad = Math.max(1, parseInt(document.getElementById('seq-pad').value, 10) || 3);
+            const qty = Math.max(1, parseInt(document.getElementById('seq-qty').value, 10) || 1);
+            const label = document.getElementById('seq-label').value || '';
+            const fmt = document.getElementById('seq-format').value || 'CODE128';
+
+            const step = start <= end ? 1 : -1;
+            const count = Math.min(200, Math.abs(end - start) + 1);
+            const generated = [];
+            for (let i = 0; i < count; i++) {
+                const num = start + i * step;
+                const padded = String(num).padStart(pad, '0');
+                generated.push({
+                    uid: nextUid++,
+                    code: `${prefix}${padded}${suffix}`,
+                    label,
+                    sublabel: '',
+                    qty,
+                    format: fmt
+                });
+            }
+            rowItems = generated;
+            switchInputTab('rows');
+            renderRowsList();
+            syncRowsToTextarea();
+            renderAll();
+            showToast(`已生成 ${generated.length} 組連續序號`);
+        });
+
+        // 日期／到期日工具
+        function formatDateByPattern(dateObj, pattern) {
+            const y = dateObj.getFullYear();
+            const m = String(dateObj.getMonth() + 1).padStart(2, '0');
+            const d = String(dateObj.getDate()).padStart(2, '0');
+            if (pattern === 'YYYY/MM/DD') return `${y}/${m}/${d}`;
+            if (pattern === 'DD/MM/YYYY') return `${d}/${m}/${y}`;
+            if (pattern === 'YYYYMMDD') return `${y}${m}${d}`;
+            return `${y}-${m}-${d}`;
+        }
+
+        function applyDateTextToRows(prefix, dateObj) {
+            const pattern = document.getElementById('date-format-select').value || 'YYYY-MM-DD';
+            const formatted = `${prefix}${formatDateByPattern(dateObj, pattern)}`;
+            rowItems.forEach(r => { r.sublabel = formatted; });
+            renderRowsList();
+            syncRowsToTextarea();
+            renderAll();
+            showToast(`已將「${formatted}」填入所有副標題`);
+        }
+
+        const customExpiryInput = document.getElementById('custom-expiry-date');
+        if (customExpiryInput && !customExpiryInput.value) {
+            const d = new Date();
+            d.setDate(d.getDate() + 30);
+            customExpiryInput.value = d.toISOString().slice(0, 10);
+        }
+
+        document.getElementById('btn-apply-custom-date')?.addEventListener('click', () => {
+            const val = customExpiryInput?.value;
+            if (!val) return showToast('請先選擇日期', true);
+            const prefix = document.getElementById('date-prefix-select').value || '此日期前最佳: ';
+            applyDateTextToRows(prefix, new Date(val + 'T00:00:00'));
+        });
+
+        document.querySelectorAll('.date-quick-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const action = btn.dataset.dateAction;
+                const d = new Date();
+                let prefix = '此日期前最佳: ';
+                if (action === 'mfg') {
+                    prefix = '生產日期: ';
+                } else {
+                    const days = parseInt(action.replace('exp-', ''), 10) || 0;
+                    d.setDate(d.getDate() + days);
+                }
+                if (customExpiryInput) customExpiryInput.value = d.toISOString().slice(0, 10);
+                document.getElementById('date-prefix-select').value = prefix;
+                applyDateTextToRows(prefix, d);
+            });
+        });
+
+        // 排版預設與自訂尺/英吋尺寸記憶庫
+        document.querySelectorAll('.preset-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                applyLayoutPreset(btn.dataset.preset);
+            });
+        });
+
+        document.getElementById('unit-mm')?.addEventListener('click', () => {
+            if (currentUnit === 'mm') return;
+            const { wMm, hMm } = getCellSizeInMm();
+            currentUnit = 'mm';
+            document.getElementById('unit-mm').className = 'px-2 py-0.5 bg-indigo-600 text-white font-bold';
+            document.getElementById('unit-inch').className = 'px-2 py-0.5 bg-white text-slate-600 hover:bg-slate-50 font-medium';
+            document.getElementById('lbl-cell-w').textContent = '單格寬度 (mm)';
+            document.getElementById('lbl-cell-h').textContent = '單格高度 (mm)';
+            setCellSizeFromMm(wMm, hMm);
+        });
+
+        document.getElementById('unit-inch')?.addEventListener('click', () => {
+            if (currentUnit === 'inch') return;
+            const { wMm, hMm } = getCellSizeInMm();
+            currentUnit = 'inch';
+            document.getElementById('unit-inch').className = 'px-2 py-0.5 bg-indigo-600 text-white font-bold';
+            document.getElementById('unit-mm').className = 'px-2 py-0.5 bg-white text-slate-600 hover:bg-slate-50 font-medium';
+            document.getElementById('lbl-cell-w').textContent = '單格寬度 (inch)';
+            document.getElementById('lbl-cell-h').textContent = '單格高度 (inch)';
+            setCellSizeFromMm(wMm, hMm);
+        });
+
+        function loadCustomSizes() {
+            try {
+                const raw = localStorage.getItem(SAVED_SIZES_KEY);
+                savedCustomSizes = raw ? JSON.parse(raw) : [];
+            } catch (e) {
+                savedCustomSizes = [];
+            }
+            renderSavedSizes();
+        }
+
+        function saveCustomSizesToStorage() {
+            try {
+                localStorage.setItem(SAVED_SIZES_KEY, JSON.stringify(savedCustomSizes));
+            } catch (e) {}
+            renderSavedSizes();
+        }
+
+        function renderSavedSizes() {
+            const wrapper = document.getElementById('saved-sizes-wrapper');
+            const list = document.getElementById('saved-sizes-list');
+            if (!wrapper || !list) return;
+            if (savedCustomSizes.length === 0) {
+                wrapper.classList.add('hidden');
+                return;
+            }
+            wrapper.classList.remove('hidden');
+            list.innerHTML = savedCustomSizes.map((s, idx) => {
+                const wIn = (s.wMm / 25.4).toFixed(2);
+                const hIn = (s.hMm / 25.4).toFixed(2);
+                return `
+                    <div class="inline-flex items-center bg-indigo-50 border border-indigo-200 rounded-lg overflow-hidden text-[11px]">
+                        <button type="button" data-size-idx="${idx}" class="apply-saved-size px-2 py-1 text-indigo-800 hover:bg-indigo-100 font-semibold">
+                            ${s.wMm}×${s.hMm}mm (${wIn}×${hIn}") · ${s.cols}×${s.rows}
+                        </button>
+                        <button type="button" data-del-size-idx="${idx}" class="del-saved-size px-1.5 py-1 text-indigo-400 hover:text-rose-600 font-bold">✕</button>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        document.getElementById('btn-save-custom-size')?.addEventListener('click', () => {
+            const { wMm, hMm } = getCellSizeInMm();
+            const cols = Math.max(1, parseInt(els.cfgCols.value, 10) || 4);
+            const rows = Math.max(1, parseInt(els.cfgRows.value, 10) || 10);
+            savedCustomSizes.unshift({ mode: currentMode, cols, rows, wMm, hMm });
+            if (savedCustomSizes.length > 12) savedCustomSizes.pop();
+            saveCustomSizesToStorage();
+            showToast(`已記住自訂尺寸：${wMm}×${hMm}mm (${(wMm / 25.4).toFixed(2)}×${(hMm / 25.4).toFixed(2)}")`);
+        });
+
+        document.getElementById('saved-sizes-list')?.addEventListener('click', (e) => {
+            const applyBtn = e.target.closest('.apply-saved-size');
+            if (applyBtn) {
+                const s = savedCustomSizes[parseInt(applyBtn.dataset.sizeIdx, 10)];
+                if (!s) return;
+                currentMode = s.mode || 'a4';
+                els.cfgCols.value = s.cols;
+                els.cfgRows.value = s.rows;
+                setCellSizeFromMm(s.wMm, s.hMm);
+                document.getElementById('skip-cells-box')?.classList.toggle('hidden', currentMode === 'thermal');
+                renderAll();
+                showToast(`已套用尺寸：${s.wMm}×${s.hMm}mm`);
+                return;
+            }
+            const delBtn = e.target.closest('.del-saved-size');
+            if (delBtn) {
+                savedCustomSizes.splice(parseInt(delBtn.dataset.delSizeIdx, 10), 1);
+                saveCustomSizesToStorage();
+            }
+        });
+
+        document.getElementById('btn-apply-format-all')?.addEventListener('click', () => {
+            const fmt = normalizeItemFormat({ format: els.format.value });
+            rowItems.forEach(r => { r.format = fmt; });
+            renderRowsList();
+            syncRowsToTextarea();
+            renderAll();
+            showToast(`已將全部行統一改為 ${fmt}`);
+        });
+
+        function saveStateToLocal() {
+            try {
+                const { wMm, hMm } = getCellSizeInMm();
+                localStorage.setItem(STORAGE_KEY, JSON.stringify({
+                    rowItems,
+                    currentMode,
+                    currentPreset,
+                    cols: els.cfgCols.value,
+                    rows: els.cfgRows.value,
+                    wMm,
+                    hMm,
+                    gapX: els.cfgGapX.value,
+                    gapY: els.cfgGapY.value,
+                    startCell: els.cfgStartCell.value,
+                    fontSize: els.fontSize.value,
+                    showLabel: els.showLabel.checked,
+                    showSublabel: els.showSublabel.checked,
+                    displayValue: els.displayValue.checked
+                }));
+            } catch (e) {}
+        }
+
+        function loadStateFromLocal() {
+            try {
+                const raw = localStorage.getItem(STORAGE_KEY);
+                if (!raw) return false;
+                const data = JSON.parse(raw);
+                if (Array.isArray(data.rowItems) && data.rowItems.length > 0) {
+                    rowItems = data.rowItems.map((r, i) => ({
+                        uid: i + 1,
+                        code: r.code || '',
+                        label: r.label || '',
+                        sublabel: r.sublabel || '',
+                        qty: Math.max(1, parseInt(r.qty, 10) || 1),
+                        format: normalizeItemFormat(r)
+                    }));
+                    nextUid = rowItems.length + 10;
+                }
+                if (data.currentMode) currentMode = data.currentMode;
+                if (data.currentPreset && LAYOUT_PRESETS[data.currentPreset]) {
+                    applyLayoutPreset(data.currentPreset, true);
+                }
+                if (data.cols) els.cfgCols.value = data.cols;
+                if (data.rows) els.cfgRows.value = data.rows;
+                if (data.wMm && data.hMm) setCellSizeFromMm(data.wMm, data.hMm);
+                if (data.gapX !== undefined) els.cfgGapX.value = data.gapX;
+                if (data.gapY !== undefined) els.cfgGapY.value = data.gapY;
+                if (data.startCell) els.cfgStartCell.value = data.startCell;
+                if (data.fontSize) {
+                    els.fontSize.value = data.fontSize;
+                    els.valFontSize.textContent = `${data.fontSize}px`;
+                }
+                if (typeof data.showLabel === 'boolean') els.showLabel.checked = data.showLabel;
+                if (typeof data.showSublabel === 'boolean') els.showSublabel.checked = data.showSublabel;
+                if (typeof data.displayValue === 'boolean') els.displayValue.checked = data.displayValue;
+                document.getElementById('skip-cells-box')?.classList.toggle('hidden', currentMode === 'thermal');
+                return true;
+            } catch (e) {
+                return false;
+            }
+        }
 
         // ==========================================
         // 常用貨品／配方模板庫
