@@ -56,6 +56,33 @@
             outline: 1px dashed #cbd5e1;
             outline-offset: -0.5px;
         }
+        .sticker-cell.is-clickable {
+            cursor: pointer;
+            transition: background-color 0.15s ease;
+        }
+        .sticker-cell.is-clickable:hover {
+            background-color: #f8fafc;
+        }
+        .sticker-cell.selected-cell {
+            outline: 2px solid #4f46e5 !important;
+            outline-offset: -2px !important;
+            background-color: rgba(79, 70, 229, 0.05) !important;
+            z-index: 5;
+        }
+        .cell-offset-tag {
+            position: absolute;
+            top: 1px;
+            left: 2px;
+            font-size: 7px;
+            font-family: 'JetBrains Mono', monospace;
+            background: rgba(79, 70, 229, 0.88);
+            color: #ffffff;
+            padding: 0 3px;
+            border-radius: 3px;
+            line-height: 1.25;
+            pointer-events: none;
+            z-index: 6;
+        }
 
         .sticker-inner {
             width: 100%;
@@ -448,71 +475,71 @@
                             <div class="text-[10px] text-amber-700">首頁由第幾格開始印（前面留白）</div>
                         </div>
                         <div class="flex items-center gap-1">
-                            <span class="text-xs text-amber-900 font-medium">第</span>
-                            <input type="number" id="cfg-start-cell" value="1" min="1" max="200" class="w-14 px-2 py-1 text-xs font-mono font-bold text-center border border-amber-300 bg-white rounded">
-                            <span class="text-xs text-amber-900 font-medium">格起</span>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- 網格與尺寸參數設定（支援 mm / inch 切換顯示） -->
-                <div class="flex items-center justify-between mb-1.5">
-                    <span class="text-[11px] font-medium text-slate-600">單格物理尺寸與網格：</span>
-                    <div class="inline-flex rounded border border-slate-200 overflow-hidden text-[10px]">
-                        <button type="button" id="unit-mm" class="px-2 py-0.5 bg-indigo-600 text-white font-bold">毫米 (mm)</button>
-                        <button type="button" id="unit-inch" class="px-2 py-0.5 bg-white text-slate-600 hover:bg-slate-50 font-medium">英吋 (inch)</button>
-                    </div>
-                </div>
-                <div class="grid grid-cols-2 gap-2.5 text-xs mb-3">
-                    <div>
-                        <label class="block text-slate-600 mb-1">每行欄數 (Cols)</label>
-                        <input type="number" id="cfg-cols" value="4" min="1" max="10" class="w-full px-2.5 py-1.5 border border-slate-300 rounded-md font-mono">
-                    </div>
-                    <div>
-                        <label class="block text-slate-600 mb-1">每頁列數 (Rows)</label>
-                        <input type="number" id="cfg-rows" value="10" min="1" max="25" class="w-full px-2.5 py-1.5 border border-slate-300 rounded-md font-mono">
-                    </div>
-                    <div>
-                        <label id="lbl-cell-w" class="block text-slate-600 mb-1">單格寬度 (mm)</label>
-                        <input type="number" id="cfg-cell-w" value="50.0" min="1" max="210" step="0.01" class="w-full px-2.5 py-1.5 border border-slate-300 rounded-md font-mono">
-                    </div>
-                    <div>
-                        <label id="lbl-cell-h" class="block text-slate-600 mb-1">單格高度 (mm)</label>
-                        <input type="number" id="cfg-cell-h" value="28.5" min="1" max="297" step="0.01" class="w-full px-2.5 py-1.5 border border-slate-300 rounded-md font-mono">
-                    </div>
-                    <div>
-                        <label class="block text-slate-600 mb-1">左右間距 GapX (mm)</label>
-                        <input type="number" id="cfg-gap-x" value="0" min="0" max="20" step="0.5" class="w-full px-2.5 py-1.5 border border-slate-300 rounded-md font-mono">
-                    </div>
-                    <div>
-                        <label class="block text-slate-600 mb-1">上下間距 GapY (mm)</label>
-                        <input type="number" id="cfg-gap-y" value="0" min="0" max="20" step="0.5" class="w-full px-2.5 py-1.5 border border-slate-300 rounded-md font-mono">
-                    </div>
-                </div>
-
-                <!-- 顯示裁切虛線與位置微調 -->
-                <div class="pt-2.5 border-t border-slate-100 space-y-2 text-xs">
-                    <div class="flex items-center justify-between">
-                        <label class="inline-flex items-center gap-1.5 cursor-pointer">
-                            <input type="checkbox" id="cfg-cut-lines" checked class="rounded text-indigo-600">
-                            <span class="text-slate-700 font-medium">預覽顯示格線框（列印自動隱藏）</span>
-                        </label>
-                        <button type="button" id="btn-reset-offset" class="text-[11px] text-indigo-600 hover:underline">重置偏移</button>
+                        <button type="button" id="btn-reset-offset" class="text-[11px] text-indigo-600 hover:underline">重置全頁偏移</button>
                     </div>
                     <div class="grid grid-cols-2 gap-2">
                         <div>
                             <div class="flex justify-between text-[11px] text-slate-500">
-                                <span>水平微調 X</span>
+                                <span>全頁水平微調 X</span>
                                 <span id="val-offset-x" class="font-mono">0.0mm</span>
                             </div>
                             <input type="range" id="cfg-offset-x" min="-5" max="5" step="0.5" value="0" class="w-full accent-indigo-600">
                         </div>
                         <div>
                             <div class="flex justify-between text-[11px] text-slate-500">
-                                <span>垂直微調 Y</span>
+                                <span>全頁垂直微調 Y</span>
                                 <span id="val-offset-y" class="font-mono">0.0mm</span>
                             </div>
                             <input type="range" id="cfg-offset-y" min="-5" max="5" step="0.5" value="0" class="w-full accent-indigo-600">
+                        </div>
+                    </div>
+
+                    <!-- 逐格獨立 X / Y 座標微調控制台 -->
+                    <div id="per-cell-offset-panel" class="mt-2.5 p-2.5 bg-indigo-50/70 border border-indigo-200 rounded-xl space-y-2">
+                        <div class="flex items-center justify-between gap-1">
+                            <span class="text-[11px] font-bold text-indigo-900 flex items-center gap-1">
+                                <svg class="w-3.5 h-3.5 text-indigo-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 15l-2 5L9 9l11 4-5 2zm0 0l5 5M7.188 2.239l.777 2.897M5.136 7.965l-2.898-.777M13.95 4.05l-2.122 2.122m-5.657 5.656l-2.12 2.122"></path></svg>
+                                單格獨立 X / Y 微調（點擊右側框框選擇）
+                            </span>
+                            <button type="button" id="btn-reset-all-cell-offsets" class="text-[10px] text-rose-600 hover:underline font-semibold">清除全部單格微調</button>
+                        </div>
+
+                        <div class="flex items-center justify-between gap-1.5 bg-white px-2 py-1.5 rounded-lg border border-indigo-100">
+                            <span class="text-[11px] text-slate-600 font-medium">目前選中：</span>
+                            <select id="selected-cell-select" class="flex-1 text-xs font-mono font-bold text-indigo-700 bg-transparent outline-none"></select>
+                            <button type="button" id="btn-reset-single-cell" class="text-[10px] text-slate-500 hover:text-indigo-700 underline shrink-0">重設此格</button>
+                        </div>
+
+                        <div class="grid grid-cols-2 gap-2">
+                            <div class="bg-white p-1.5 rounded-lg border border-indigo-100">
+                                <div class="flex justify-between items-center text-[10px] text-slate-600 mb-1">
+                                    <span>此格 X (左右)</span>
+                                    <div class="flex items-center gap-0.5">
+                                        <input type="number" id="single-cell-x-num" step="0.5" min="-20" max="20" value="0" class="w-12 text-right font-mono font-bold text-indigo-700 border border-slate-200 rounded px-1 py-0.5 text-[11px]">
+                                        <span class="text-[9px] text-slate-400">mm</span>
+                                    </div>
+                                </div>
+                                <input type="range" id="single-cell-x" min="-15" max="15" step="0.5" value="0" class="w-full accent-indigo-600">
+                            </div>
+                            <div class="bg-white p-1.5 rounded-lg border border-indigo-100">
+                                <div class="flex justify-between items-center text-[10px] text-slate-600 mb-1">
+                                    <span>此格 Y (上下)</span>
+                                    <div class="flex items-center gap-0.5">
+                                        <input type="number" id="single-cell-y-num" step="0.5" min="-20" max="20" value="0" class="w-12 text-right font-mono font-bold text-indigo-700 border border-slate-200 rounded px-1 py-0.5 text-[11px]">
+                                        <span class="text-[9px] text-slate-400">mm</span>
+                                    </div>
+                                </div>
+                                <input type="range" id="single-cell-y" min="-15" max="15" step="0.5" value="0" class="w-full accent-indigo-600">
+                            </div>
+                        </div>
+
+                        <div class="flex items-center gap-1.5 pt-0.5">
+                            <button type="button" id="btn-apply-offset-row" class="flex-1 py-1 px-2 bg-white hover:bg-indigo-100 text-indigo-700 border border-indigo-200 rounded text-[10px] font-bold transition-colors">
+                                套用至整橫列 (Row)
+                            </button>
+                            <button type="button" id="btn-apply-offset-col" class="flex-1 py-1 px-2 bg-white hover:bg-indigo-100 text-indigo-700 border border-indigo-200 rounded text-[10px] font-bold transition-colors">
+                                套用至整直欄 (Col)
+                            </button>
                         </div>
                     </div>
                 </div>
@@ -718,6 +745,8 @@
         let savedCustomSizes = [];
         let savedTemplates = [];
         let expandedTickets = [];
+        let perCellOffsets = {};
+        let selectedSlotIndex = 0;
         let html5QrScanner = null;
         let isScanProcessing = false;
 
@@ -1510,7 +1539,8 @@
                     graphicScale: els.graphicScale ? els.graphicScale.value : 100,
                     showLabel: els.showLabel.checked,
                     showSublabel: els.showSublabel.checked,
-                    displayValue: els.displayValue.checked
+                    displayValue: els.displayValue.checked,
+                    perCellOffsets
                 }));
             } catch (e) {}
         }
@@ -1552,6 +1582,9 @@
                 if (typeof data.showLabel === 'boolean') els.showLabel.checked = data.showLabel;
                 if (typeof data.showSublabel === 'boolean') els.showSublabel.checked = data.showSublabel;
                 if (typeof data.displayValue === 'boolean') els.displayValue.checked = data.displayValue;
+                if (data.perCellOffsets && typeof data.perCellOffsets === 'object') {
+                    perCellOffsets = data.perCellOffsets;
+                }
                 document.getElementById('skip-cells-box')?.classList.toggle('hidden', currentMode === 'thermal');
                 return true;
             } catch (e) {
@@ -1702,97 +1735,97 @@
                             ...r,
                             uid: i + 1,
                             format: normalizeItemFormat(r)
-                        }));
-                        nextUid = rowItems.length + 10;
-                        renderRowsList();
-                        syncRowsToTextarea();
-                        renderAll();
-                    }
-                    showToast('已成功匯入 JSON 備份資料！');
-                } catch (err) {
-                    showToast('JSON 檔案格式無效', true);
-                }
-            };
-            reader.readAsText(file);
-            e.target.value = '';
-        });
+        function getSingleCellOffset(slotIdx) {
+            const entry = perCellOffsets[String(slotIdx)];
+            if (!entry) return { x: 0, y: 0 };
+            return { x: parseFloat(entry.x) || 0, y: parseFloat(entry.y) || 0 };
+        }
 
-        // ==========================================
-        // 容量狀態與預覽渲染
-        // ==========================================
-        function updateCapacityStatus() {
-            const g = getGridGeometry();
-            const pageCap = g.cols * g.rows;
-            const totalTickets = rowItems.reduce((sum, item) => sum + (item.code.trim() ? item.qty : 0), 0);
-            const skipCount = g.mode === 'a4' ? Math.max(0, g.startCell - 1) : 0;
-            const totalSlotsUsed = totalTickets + skipCount;
-            const totalPages = Math.max(1, Math.ceil(totalSlotsUsed / pageCap));
-
-            if (els.mobileTotalBadge) els.mobileTotalBadge.textContent = totalTickets;
-
-            if (g.mode === 'thermal') {
-                els.capacityBadge.textContent = `單張標籤機 · 共 ${totalTickets} 張貼紙`;
-                els.capacityBadge.className = 'hidden md:inline-flex text-xs font-bold px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800';
-                return;
-            }
-
-            const firstPageRemain = Math.max(0, pageCap - Math.min(pageCap, totalSlotsUsed));
-            const skipHint = skipCount > 0 ? `（含跳過前 ${skipCount} 格）` : '';
-
-            if (totalSlotsUsed === pageCap) {
-                els.capacityBadge.textContent = `剛好填滿 1 張 A4（${totalTickets}張${skipHint}）`;
-                els.capacityBadge.className = 'hidden md:inline-flex text-xs font-bold px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800';
-            } else if (totalSlotsUsed < pageCap) {
-                els.capacityBadge.textContent = `已排 ${totalTickets} 張${skipHint}（首頁尚餘 ${firstPageRemain} 格）`;
-                els.capacityBadge.className = 'hidden md:inline-flex text-xs font-bold px-2.5 py-1 rounded-full bg-indigo-100 text-indigo-700';
+        function setSingleCellOffset(slotIdx, x, y) {
+            const cleanX = Math.round((parseFloat(x) || 0) * 10) / 10;
+            const cleanY = Math.round((parseFloat(y) || 0) * 10) / 10;
+            if (cleanX === 0 && cleanY === 0) {
+                delete perCellOffsets[String(slotIdx)];
             } else {
-                els.capacityBadge.textContent = `共 ${totalTickets} 張${skipHint}（自動分 ${totalPages} 張 A4）`;
-                els.capacityBadge.className = 'hidden md:inline-flex text-xs font-bold px-2.5 py-1 rounded-full bg-amber-100 text-amber-800';
+                perCellOffsets[String(slotIdx)] = { x: cleanX, y: cleanY };
             }
         }
 
-        function buildExpandedTickets() {
-            const list = [];
-            rowItems.forEach(item => {
-                const rawCode = item.code.trim();
-                if (!rawCode) return;
-                const fmt = normalizeItemFormat(item);
-                const normalizedCode = normalizeBarcodePayload(rawCode, fmt);
-                for (let i = 0; i < item.qty; i++) {
-                    list.push({
-                        isEmpty: false,
-                        code: normalizedCode,
-                        label: item.label.trim(),
-                        sublabel: (item.sublabel || '').trim(),
-                        format: fmt
-                    });
+        function syncPerCellOffsetUI() {
+            const g = getGridGeometry();
+            const pageCap = g.mode === 'thermal' ? 1 : (g.cols * g.rows);
+            if (selectedSlotIndex >= pageCap) selectedSlotIndex = 0;
+
+            const selEl = document.getElementById('selected-cell-select');
+            if (selEl) {
+                const options = [];
+                for (let i = 0; i < pageCap; i++) {
+                    const r = Math.floor(i / g.cols) + 1;
+                    const c = (i % g.cols) + 1;
+                    const off = getSingleCellOffset(i);
+                    const hasCustom = (off.x !== 0 || off.y !== 0) ? ` [${off.x >= 0 ? '+' : ''}${off.x}, ${off.y >= 0 ? '+' : ''}${off.y}]` : '';
+                    options.push(`<option value="${i}" ${i === selectedSlotIndex ? 'selected' : ''}>第 ${i + 1} 格 (第${r}列 · 第${c}欄)${hasCustom}</option>`);
                 }
-            });
-            expandedTickets = list;
-            return list;
+                selEl.innerHTML = options.join('');
+            }
+
+            const cur = getSingleCellOffset(selectedSlotIndex);
+            const sx = document.getElementById('single-cell-x');
+            const sxNum = document.getElementById('single-cell-x-num');
+            const sy = document.getElementById('single-cell-y');
+            const syNum = document.getElementById('single-cell-y-num');
+            if (sx) sx.value = cur.x;
+            if (sxNum) sxNum.value = cur.x;
+            if (sy) sy.value = cur.y;
+            if (syNum) syNum.value = cur.y;
         }
 
-        function createStickerCellDOM(ticket, g, rowIdx = 0) {
+        function createStickerCellDOM(ticket, g, rowIdx = 0, slotIdx = 0) {
             const cell = document.createElement('div');
-            cell.className = 'sticker-cell' + (els.cfgCutLines.checked ? ' show-cut-line' : '');
+            const isSelected = g.mode === 'a4' && slotIdx === selectedSlotIndex;
+            cell.className = 'sticker-cell is-clickable'
+                + (els.cfgCutLines.checked ? ' show-cut-line' : '')
+                + (isSelected ? ' selected-cell' : '');
             cell.style.width = `${g.cellW}mm`;
             cell.style.height = `${g.cellH}mm`;
+            cell.title = `點擊選擇第 ${slotIdx + 1} 格獨立微調 X / Y`;
+
+            cell.addEventListener('click', () => {
+                selectedSlotIndex = slotIdx;
+                syncPerCellOffsetUI();
+                renderAll();
+                if (window.innerWidth < 1024) {
+                    setMobileView('edit');
+                    document.getElementById('per-cell-offset-panel')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                }
+            });
 
             if (g.mode === 'a4' && g.marginY < 3.5 && rowIdx === 0) {
                 cell.style.paddingTop = `${(4.0 - g.marginY).toFixed(1)}mm`;
             }
 
+            const singleOff = g.mode === 'a4' ? getSingleCellOffset(slotIdx) : { x: 0, y: 0 };
+            if (singleOff.x !== 0 || singleOff.y !== 0) {
+                const tag = document.createElement('span');
+                tag.className = 'cell-offset-tag no-print';
+                tag.textContent = `X:${singleOff.x >= 0 ? '+' : ''}${singleOff.x} Y:${singleOff.y >= 0 ? '+' : ''}${singleOff.y}`;
+                cell.appendChild(tag);
+            }
+
             if (!ticket || ticket.isEmpty) {
                 if (els.cfgCutLines.checked) {
-                    cell.innerHTML = `<span class="text-[7px] text-slate-300 select-none no-print">已留白</span>`;
+                    const emptySpan = document.createElement('span');
+                    emptySpan.className = 'text-[7px] text-slate-300 select-none no-print';
+                    emptySpan.textContent = `#${slotIdx + 1} 留白`;
+                    cell.appendChild(emptySpan);
                 }
                 return cell;
             }
 
             const inner = document.createElement('div');
             inner.className = 'sticker-inner';
-            const offX = parseFloat(els.cfgOffsetX.value) || 0;
-            const offY = parseFloat(els.cfgOffsetY.value) || 0;
+            const offX = (parseFloat(els.cfgOffsetX.value) || 0) + singleOff.x;
+            const offY = (parseFloat(els.cfgOffsetY.value) || 0) + singleOff.y;
             if (offX !== 0 || offY !== 0) {
                 inner.style.transform = `translate(${offX}mm, ${offY}mm)`;
             }
@@ -1889,6 +1922,7 @@
 
         function renderAll() {
             const g = syncGeometryAndPrintCss();
+            syncPerCellOffsetUI();
             const tickets = buildExpandedTickets();
             updateCapacityStatus();
             els.pagesContainer.innerHTML = '';
@@ -1915,7 +1949,7 @@
                     badge.textContent = `貼紙 #${idx + 1} / ${tickets.length}（${g.cellW}×${g.cellH}mm）`;
                     sheet.appendChild(badge);
 
-                    const cell = createStickerCellDOM(ticket, g, 0);
+                    const cell = createStickerCellDOM(ticket, g, 0, 0);
                     cell.style.height = `${Math.max(1, g.cellH - 0.35)}mm`;
                     sheet.appendChild(cell);
                     els.pagesContainer.appendChild(sheet);
@@ -1942,7 +1976,7 @@
                     const actualPrintedInPage = pageSlice.filter(x => !x.isEmpty).length;
                     const badge = document.createElement('div');
                     badge.className = 'page-badge no-print';
-                    badge.textContent = `第 ${p + 1} / ${pageCount} 張 A4 紙（實印 ${actualPrintedInPage} 格 · 單格 ${g.cellW}×${g.cellH}mm）`;
+                    badge.textContent = `第 ${p + 1} / ${pageCount} 張 A4 紙（實印 ${actualPrintedInPage} 格 · 點擊任意格獨立調 X/Y）`;
                     sheet.appendChild(badge);
 
                     const grid = document.createElement('div');
@@ -1955,7 +1989,7 @@
                     for (let slotIdx = 0; slotIdx < pageCap; slotIdx++) {
                         const ticket = pageSlice[slotIdx] || { isEmpty: true };
                         const rowIdx = Math.floor(slotIdx / g.cols);
-                        grid.appendChild(createStickerCellDOM(ticket, g, rowIdx));
+                        grid.appendChild(createStickerCellDOM(ticket, g, rowIdx, slotIdx));
                     }
 
                     sheet.appendChild(grid);
@@ -2149,8 +2183,9 @@
                             if (t.isEmpty) return;
                             const r = Math.floor(idx / g.cols);
                             const c = idx % g.cols;
-                            const x = g.marginX + c * (g.cellW + g.gapX);
-                            const y = g.marginY + r * (g.cellH + g.gapY);
+                            const singleOff = getSingleCellOffset(idx);
+                            const x = g.marginX + c * (g.cellW + g.gapX) + singleOff.x;
+                            const y = g.marginY + r * (g.cellH + g.gapY) + singleOff.y;
                             doc.addImage(getCachedImg(t, r === 0), 'PNG', x, y, g.cellW, g.cellH);
                         });
                     }
@@ -2274,6 +2309,67 @@
             els.valOffsetX.textContent = '0.0mm';
             els.valOffsetY.textContent = '0.0mm';
             renderAll();
+        });
+
+        document.getElementById('selected-cell-select')?.addEventListener('change', (e) => {
+            selectedSlotIndex = parseInt(e.target.value, 10) || 0;
+            renderAll();
+        });
+
+        function updateActiveCellXY(newX, newY) {
+            setSingleCellOffset(selectedSlotIndex, newX, newY);
+            renderAll();
+        }
+
+        document.getElementById('single-cell-x')?.addEventListener('input', (e) => {
+            const cur = getSingleCellOffset(selectedSlotIndex);
+            updateActiveCellXY(e.target.value, cur.y);
+        });
+        document.getElementById('single-cell-x-num')?.addEventListener('input', (e) => {
+            const cur = getSingleCellOffset(selectedSlotIndex);
+            updateActiveCellXY(e.target.value, cur.y);
+        });
+        document.getElementById('single-cell-y')?.addEventListener('input', (e) => {
+            const cur = getSingleCellOffset(selectedSlotIndex);
+            updateActiveCellXY(cur.x, e.target.value);
+        });
+        document.getElementById('single-cell-y-num')?.addEventListener('input', (e) => {
+            const cur = getSingleCellOffset(selectedSlotIndex);
+            updateActiveCellXY(cur.x, e.target.value);
+        });
+
+        document.getElementById('btn-reset-single-cell')?.addEventListener('click', () => {
+            setSingleCellOffset(selectedSlotIndex, 0, 0);
+            renderAll();
+            showToast(`已重設第 ${selectedSlotIndex + 1} 格的偏移量`);
+        });
+
+        document.getElementById('btn-reset-all-cell-offsets')?.addEventListener('click', () => {
+            perCellOffsets = {};
+            renderAll();
+            showToast('已清除全部單格獨立 X / Y 微調');
+        });
+
+        document.getElementById('btn-apply-offset-row')?.addEventListener('click', () => {
+            const g = getGridGeometry();
+            const targetRow = Math.floor(selectedSlotIndex / g.cols);
+            const cur = getSingleCellOffset(selectedSlotIndex);
+            for (let c = 0; c < g.cols; c++) {
+                setSingleCellOffset(targetRow * g.cols + c, cur.x, cur.y);
+            }
+            renderAll();
+            showToast(`已將 (X:${cur.x}mm, Y:${cur.y}mm) 套用至第 ${targetRow + 1} 橫列全部 ${g.cols} 格`);
+        });
+
+        document.getElementById('btn-apply-offset-col')?.addEventListener('click', () => {
+            const g = getGridGeometry();
+            const targetCol = selectedSlotIndex % g.cols;
+            const cur = getSingleCellOffset(selectedSlotIndex);
+            for (let r = 0; r < g.rows; r++) {
+                setSingleCellOffset(r * g.cols + targetCol, cur.x, cur.y);
+            }
+            renderAll();
+            showToast(`已將 (X:${cur.x}mm, Y:${cur.y}mm) 套用至第 ${targetCol + 1} 直欄全部 ${g.rows} 格`);
         });
 
         els.previewZoom?.addEventListener('change', applyPreviewZoom);
