@@ -683,7 +683,6 @@
             { value: 'QRCODE',  label: 'QR Code' }
         ];
 
-        // 預設 40 格範例資料（使用真實有效的 EAN-13 校驗碼 4891234567894）
         function getDefault40Rows() {
             return [
                 { uid: 1, code: '4891234567894', label: '正大食品 招牌雞翼 500g', sublabel: 'HK$38.0 | 需冷藏 -18°C', qty: 10, format: 'EAN13' },
@@ -763,7 +762,6 @@
             return 'CODE128';
         }
 
-        // 自動為 12 位 EAN-13 數字補齊第 13 位檢查碼，避免用戶少打一位出現格式錯誤
         function normalizeBarcodePayload(code, fmt) {
             const clean = String(code || '').trim();
             if (fmt === 'EAN13' && /^\d{12}$/.test(clean)) {
@@ -1766,7 +1764,6 @@
             cell.style.width = `${g.cellW}mm`;
             cell.style.height = `${g.cellH}mm`;
 
-            // 若整張 A4 上下邊距為 0mm（滿版模式），自動為最頂列（rowIdx === 0）增加 3.5mm 頂部內邊距，防止打印機硬件切掉最頂行字
             if (g.mode === 'a4' && g.marginY < 3.5 && rowIdx === 0) {
                 cell.style.paddingTop = `${(4.0 - g.marginY).toFixed(1)}mm`;
             }
@@ -2329,10 +2326,3 @@
     </script>
 </body>
 </html>
-```
-
-### 今次解決咗你張相入面兩個問題：
-1. **防止打印機切走第一列最頂嗰行字**：
-   - 將預設轉為 **`A4 防切邊 40格 (50×28.5mm)`**（上下自動保留 `6mm` 安全留白邊距），而且即使你揀返 `52.5×29.7mm` 滿版模式，程式亦會自動為最頂嗰一列貼紙加厚頂部安全內邊距，確保第一行嘅「正大食品 招牌雞翼 500g」完完整整印出嚟！
-2. **修復 EAN-13 校驗碼**：
-   - 更新範例 EAN-13 條碼為有效位數 `4891234567894`，並且以後你輸入 12 位數字揀 `EAN13` 時會自動幫你計算第 13 位檢查碼，唔會再出現「格式不符」。
