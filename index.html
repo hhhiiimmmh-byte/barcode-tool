@@ -651,6 +651,74 @@
                         </div>
                         <input type="range" id="graphic-scale" min="40" max="100" step="5" value="100" class="w-full accent-indigo-600">
                     </div>
+
+                    <!-- 元素獨立 X / Y 座標微調（上方品名 / 中間條碼 / 下方編號及副標題） -->
+                    <div class="mt-2.5 p-2.5 bg-slate-50 border border-slate-200 rounded-xl space-y-2">
+                        <div class="flex items-center justify-between">
+                            <span class="text-[11px] font-bold text-slate-800">標籤內部元素獨立 X / Y 調整 (mm)：</span>
+                            <button type="button" id="btn-reset-elem-offsets" class="text-[10px] text-indigo-600 hover:underline font-semibold">全部歸零</button>
+                        </div>
+
+                        <!-- 1. 上方品名 X / Y -->
+                        <div class="p-2 bg-white border border-slate-200 rounded-lg space-y-1">
+                            <div class="flex items-center justify-between text-[11px] font-bold text-indigo-700">
+                                <span>① 上方品名位置</span>
+                                <span id="val-title-xy" class="font-mono text-[10px] text-slate-500">X:0.0 · Y:0.0mm</span>
+                            </div>
+                            <div class="grid grid-cols-2 gap-2">
+                                <div class="flex items-center gap-1">
+                                    <span class="text-[10px] text-slate-500 shrink-0">X</span>
+                                    <input type="range" id="elem-title-x" min="-15" max="15" step="0.5" value="0" class="flex-1 min-w-0 accent-indigo-600">
+                                    <input type="number" id="elem-title-x-num" min="-20" max="20" step="0.5" value="0" class="w-11 text-right font-mono text-[10px] border border-slate-200 rounded px-1 py-0.5">
+                                </div>
+                                <div class="flex items-center gap-1">
+                                    <span class="text-[10px] text-slate-500 shrink-0">Y</span>
+                                    <input type="range" id="elem-title-y" min="-15" max="15" step="0.5" value="0" class="flex-1 min-w-0 accent-indigo-600">
+                                    <input type="number" id="elem-title-y-num" min="-20" max="20" step="0.5" value="0" class="w-11 text-right font-mono text-[10px] border border-slate-200 rounded px-1 py-0.5">
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- 2. 中間條碼 / QR Code X / Y -->
+                        <div class="p-2 bg-white border border-slate-200 rounded-lg space-y-1">
+                            <div class="flex items-center justify-between text-[11px] font-bold text-slate-700">
+                                <span>② 條碼 / QR 碼位置</span>
+                                <span id="val-code-xy" class="font-mono text-[10px] text-slate-500">X:0.0 · Y:0.0mm</span>
+                            </div>
+                            <div class="grid grid-cols-2 gap-2">
+                                <div class="flex items-center gap-1">
+                                    <span class="text-[10px] text-slate-500 shrink-0">X</span>
+                                    <input type="range" id="elem-code-x" min="-15" max="15" step="0.5" value="0" class="flex-1 min-w-0 accent-indigo-600">
+                                    <input type="number" id="elem-code-x-num" min="-20" max="20" step="0.5" value="0" class="w-11 text-right font-mono text-[10px] border border-slate-200 rounded px-1 py-0.5">
+                                </div>
+                                <div class="flex items-center gap-1">
+                                    <span class="text-[10px] text-slate-500 shrink-0">Y</span>
+                                    <input type="range" id="elem-code-y" min="-15" max="15" step="0.5" value="0" class="flex-1 min-w-0 accent-indigo-600">
+                                    <input type="number" id="elem-code-y-num" min="-20" max="20" step="0.5" value="0" class="w-11 text-right font-mono text-[10px] border border-slate-200 rounded px-1 py-0.5">
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- 3. 下方編號及副標題 X / Y -->
+                        <div class="p-2 bg-white border border-slate-200 rounded-lg space-y-1">
+                            <div class="flex items-center justify-between text-[11px] font-bold text-emerald-700">
+                                <span>③ 下方編號 / 副標題位置</span>
+                                <span id="val-bottom-xy" class="font-mono text-[10px] text-slate-500">X:0.0 · Y:0.0mm</span>
+                            </div>
+                            <div class="grid grid-cols-2 gap-2">
+                                <div class="flex items-center gap-1">
+                                    <span class="text-[10px] text-slate-500 shrink-0">X</span>
+                                    <input type="range" id="elem-bottom-x" min="-15" max="15" step="0.5" value="0" class="flex-1 min-w-0 accent-emerald-600">
+                                    <input type="number" id="elem-bottom-x-num" min="-20" max="20" step="0.5" value="0" class="w-11 text-right font-mono text-[10px] border border-slate-200 rounded px-1 py-0.5">
+                                </div>
+                                <div class="flex items-center gap-1">
+                                    <span class="text-[10px] text-slate-500 shrink-0">Y</span>
+                                    <input type="range" id="elem-bottom-y" min="-15" max="15" step="0.5" value="0" class="flex-1 min-w-0 accent-emerald-600">
+                                    <input type="number" id="elem-bottom-y-num" min="-20" max="20" step="0.5" value="0" class="w-11 text-right font-mono text-[10px] border border-slate-200 rounded px-1 py-0.5">
+                                </div>
+                            </div>
+                        </div>
+                    </div>
                 </div>
             </div>
         </aside>
@@ -799,6 +867,11 @@
         let expandedTickets = [];
         let perCellOffsets = {};
         let selectedSlotIndex = 0;
+        let elementOffsets = {
+            titleX: 0, titleY: 0,
+            codeX: 0, codeY: 0,
+            bottomX: 0, bottomY: 0
+        };
         let html5QrScanner = null;
         let isScanProcessing = false;
 
@@ -1592,9 +1665,28 @@
                     showLabel: els.showLabel.checked,
                     showSublabel: els.showSublabel.checked,
                     displayValue: els.displayValue.checked,
-                    perCellOffsets
+                    perCellOffsets,
+                    elementOffsets
                 }));
             } catch (e) {}
+        }
+
+        function syncElementOffsetsUI() {
+            const setPair = (prefix, xVal, yVal, labelId) => {
+                const rx = document.getElementById(`elem-${prefix}-x`);
+                const nx = document.getElementById(`elem-${prefix}-x-num`);
+                const ry = document.getElementById(`elem-${prefix}-y`);
+                const ny = document.getElementById(`elem-${prefix}-y-num`);
+                const lbl = document.getElementById(labelId);
+                if (rx) rx.value = xVal;
+                if (nx) nx.value = xVal;
+                if (ry) ry.value = yVal;
+                if (ny) ny.value = yVal;
+                if (lbl) lbl.textContent = `X:${xVal >= 0 ? '+' : ''}${xVal.toFixed(1)} · Y:${yVal >= 0 ? '+' : ''}${yVal.toFixed(1)}mm`;
+            };
+            setPair('title', elementOffsets.titleX, elementOffsets.titleY, 'val-title-xy');
+            setPair('code', elementOffsets.codeX, elementOffsets.codeY, 'val-code-xy');
+            setPair('bottom', elementOffsets.bottomX, elementOffsets.bottomY, 'val-bottom-xy');
         }
 
         function loadStateFromLocal() {
@@ -1637,6 +1729,17 @@
                 if (data.perCellOffsets && typeof data.perCellOffsets === 'object') {
                     perCellOffsets = data.perCellOffsets;
                 }
+                if (data.elementOffsets && typeof data.elementOffsets === 'object') {
+                    elementOffsets = {
+                        titleX: parseFloat(data.elementOffsets.titleX) || 0,
+                        titleY: parseFloat(data.elementOffsets.titleY) || 0,
+                        codeX: parseFloat(data.elementOffsets.codeX) || 0,
+                        codeY: parseFloat(data.elementOffsets.codeY) || 0,
+                        bottomX: parseFloat(data.elementOffsets.bottomX) || 0,
+                        bottomY: parseFloat(data.elementOffsets.bottomY) || 0
+                    };
+                }
+                syncElementOffsetsUI();
                 document.getElementById('skip-cells-box')?.classList.toggle('hidden', currentMode === 'thermal');
                 return true;
             } catch (e) {
@@ -1961,14 +2064,24 @@
                 const topEl = document.createElement('div');
                 topEl.className = 'sticker-title';
                 topEl.style.fontSize = `${fontSizePx}px`;
+                if (elementOffsets.titleX !== 0 || elementOffsets.titleY !== 0) {
+                    topEl.style.transform = `translate(${elementOffsets.titleX}mm, ${elementOffsets.titleY}mm)`;
+                }
                 topEl.textContent = ticket.label;
                 inner.appendChild(topEl);
             }
 
             const graphicWrap = document.createElement('div');
             graphicWrap.className = 'sticker-graphic-wrap';
+            const codeTransforms = [];
+            if (elementOffsets.codeX !== 0 || elementOffsets.codeY !== 0) {
+                codeTransforms.push(`translate(${elementOffsets.codeX}mm, ${elementOffsets.codeY}mm)`);
+            }
             if (gScale < 1) {
-                graphicWrap.style.transform = `scale(${gScale})`;
+                codeTransforms.push(`scale(${gScale})`);
+            }
+            if (codeTransforms.length > 0) {
+                graphicWrap.style.transform = codeTransforms.join(' ');
                 graphicWrap.style.transformOrigin = 'center center';
             }
 
@@ -2023,6 +2136,9 @@
                 const botEl = document.createElement('div');
                 botEl.className = 'sticker-code-text';
                 botEl.style.fontSize = `${Math.max(7, fontSizePx - 1)}px`;
+                if (elementOffsets.bottomX !== 0 || elementOffsets.bottomY !== 0) {
+                    botEl.style.transform = `translate(${elementOffsets.bottomX}mm, ${elementOffsets.bottomY}mm)`;
+                }
                 botEl.textContent = ticket.code;
                 inner.appendChild(botEl);
             }
@@ -2031,6 +2147,9 @@
                 const subEl = document.createElement('div');
                 subEl.className = 'sticker-sublabel';
                 subEl.style.fontSize = `${Math.max(6.5, fontSizePx - 2)}px`;
+                if (elementOffsets.bottomX !== 0 || elementOffsets.bottomY !== 0) {
+                    subEl.style.transform = `translate(${elementOffsets.bottomX}mm, ${elementOffsets.bottomY}mm)`;
+                }
                 subEl.textContent = ticket.sublabel;
                 inner.appendChild(subEl);
             }
@@ -2165,13 +2284,20 @@
             ctx.textAlign = 'center';
             ctx.textBaseline = 'middle';
 
+            const tOffX = elementOffsets.titleX * dpiScale;
+            const tOffY = elementOffsets.titleY * dpiScale;
+            const cOffX = elementOffsets.codeX * dpiScale;
+            const cOffY = elementOffsets.codeY * dpiScale;
+            const bOffX = elementOffsets.bottomX * dpiScale;
+            const bOffY = elementOffsets.bottomY * dpiScale;
+
             if (showTop) {
                 ctx.font = `700 ${fontPx}px "Noto Sans TC", sans-serif`;
                 let titleText = ticket.label;
                 while (ctx.measureText(titleText).width > innerW && titleText.length > 1) {
                     titleText = titleText.slice(0, -1);
                 }
-                ctx.fillText(titleText, pxW / 2, padTop + topH * 0.5);
+                ctx.fillText(titleText, pxW / 2 + tOffX, padTop + topH * 0.5 + tOffY);
             }
 
             const codeTopY = padTop + topH + 2;
@@ -2185,8 +2311,8 @@
                 const count = qr.getModuleCount();
                 const qrSize = Math.min(innerW, codeAreaH) * gScale;
                 const cellSize = qrSize / count;
-                const startX = (pxW - qrSize) / 2;
-                const startY = codeTopY + (codeAreaH - qrSize) / 2;
+                const startX = (pxW - qrSize) / 2 + cOffX;
+                const startY = codeTopY + (codeAreaH - qrSize) / 2 + cOffY;
 
                 ctx.fillStyle = '#000000';
                 for (let r = 0; r < count; r++) {
@@ -2218,8 +2344,8 @@
                     const drawH = tempCanvas.height * scale;
                     ctx.drawImage(
                         tempCanvas,
-                        (pxW - drawW) / 2,
-                        codeTopY + (codeAreaH - drawH) / 2,
+                        (pxW - drawW) / 2 + cOffX,
+                        codeTopY + (codeAreaH - drawH) / 2 + cOffY,
                         drawW,
                         drawH
                     );
@@ -2233,7 +2359,7 @@
                 while (ctx.measureText(codeText).width > innerW && codeText.length > 1) {
                     codeText = codeText.slice(0, -1);
                 }
-                ctx.fillText(codeText, pxW / 2, codeTopY + codeAreaH + botH * 0.55);
+                ctx.fillText(codeText, pxW / 2 + bOffX, codeTopY + codeAreaH + botH * 0.55 + bOffY);
             }
 
             if (showSub) {
@@ -2243,7 +2369,7 @@
                 while (ctx.measureText(subText).width > innerW && subText.length > 1) {
                     subText = subText.slice(0, -1);
                 }
-                ctx.fillText(subText, pxW / 2, codeTopY + codeAreaH + botH + subH * 0.55);
+                ctx.fillText(subText, pxW / 2 + bOffX, codeTopY + codeAreaH + botH + subH * 0.55 + bOffY);
             }
 
             ctx.restore();
@@ -2272,7 +2398,8 @@
 
                 const imgCache = new Map();
                 const getCachedImg = (t, isTopEdgeRow = false) => {
-                    const key = `${isTopEdgeRow ? 'TOP' : 'NORM'}|${t.format}|${t.code}|${t.label}|${t.sublabel}|${g.cellW}x${g.cellH}|${els.fontSize.value}|${els.graphicScale?.value || 100}|${els.showLabel.checked}|${els.showSublabel.checked}|${els.displayValue.checked}|${els.cfgOffsetX.value}|${els.cfgOffsetY.value}`;
+                    const elemKey = `${elementOffsets.titleX},${elementOffsets.titleY},${elementOffsets.codeX},${elementOffsets.codeY},${elementOffsets.bottomX},${elementOffsets.bottomY}`;
+                    const key = `${isTopEdgeRow ? 'TOP' : 'NORM'}|${t.format}|${t.code}|${t.label}|${t.sublabel}|${g.cellW}x${g.cellH}|${els.fontSize.value}|${els.graphicScale?.value || 100}|${els.showLabel.checked}|${els.showSublabel.checked}|${els.displayValue.checked}|${els.cfgOffsetX.value}|${els.cfgOffsetY.value}|${elemKey}`;
                     if (!imgCache.has(key)) {
                         imgCache.set(key, renderHighResTicketCanvas(t, g, isTopEdgeRow));
                     }
@@ -2428,6 +2555,34 @@
             els.valOffsetX.textContent = '0.0mm';
             els.valOffsetY.textContent = '0.0mm';
             renderAll();
+        });
+
+        function bindElemOffsetControls(prefix, keyX, keyY) {
+            const onUpdateX = (val) => {
+                elementOffsets[keyX] = Math.round((parseFloat(val) || 0) * 10) / 10;
+                syncElementOffsetsUI();
+                renderAll();
+            };
+            const onUpdateY = (val) => {
+                elementOffsets[keyY] = Math.round((parseFloat(val) || 0) * 10) / 10;
+                syncElementOffsetsUI();
+                renderAll();
+            };
+            document.getElementById(`elem-${prefix}-x`)?.addEventListener('input', e => onUpdateX(e.target.value));
+            document.getElementById(`elem-${prefix}-x-num`)?.addEventListener('input', e => onUpdateX(e.target.value));
+            document.getElementById(`elem-${prefix}-y`)?.addEventListener('input', e => onUpdateY(e.target.value));
+            document.getElementById(`elem-${prefix}-y-num`)?.addEventListener('input', e => onUpdateY(e.target.value));
+        }
+
+        bindElemOffsetControls('title', 'titleX', 'titleY');
+        bindElemOffsetControls('code', 'codeX', 'codeY');
+        bindElemOffsetControls('bottom', 'bottomX', 'bottomY');
+
+        document.getElementById('btn-reset-elem-offsets')?.addEventListener('click', () => {
+            elementOffsets = { titleX: 0, titleY: 0, codeX: 0, codeY: 0, bottomX: 0, bottomY: 0 };
+            syncElementOffsetsUI();
+            renderAll();
+            showToast('已重設品名、條碼與編號的 X / Y 位置');
         });
 
         document.getElementById('selected-cell-select')?.addEventListener('change', (e) => {
