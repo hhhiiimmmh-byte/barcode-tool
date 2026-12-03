@@ -134,17 +134,26 @@
         }
 
         @media print {
-            body {
+            html, body {
                 background: #ffffff !important;
                 margin: 0 !important;
                 padding: 0 !important;
+                height: auto !important;
+                min-height: 0 !important;
+                overflow: visible !important;
             }
-            .no-print {
+            .no-print,
+            #scanner-modal,
+            #templates-modal,
+            #toast {
                 display: none !important;
             }
             #app-layout {
                 display: block !important;
                 height: auto !important;
+                min-height: 0 !important;
+                padding: 0 !important;
+                margin: 0 !important;
                 overflow: visible !important;
             }
             #preview-wrapper {
@@ -159,16 +168,21 @@
                 transform: none !important;
                 padding: 0 !important;
                 margin: 0 !important;
+                display: block !important;
             }
             .print-sheet {
                 box-shadow: none !important;
                 margin: 0 !important;
-                page-break-after: always;
-                break-after: page;
+                padding: 0 !important;
+                overflow: hidden !important;
+                page-break-inside: avoid !important;
+                break-inside: avoid !important;
+                page-break-after: auto !important;
+                break-after: auto !important;
             }
-            .print-sheet:last-child {
-                page-break-after: auto;
-                break-after: auto;
+            .print-sheet + .print-sheet {
+                page-break-before: always !important;
+                break-before: page !important;
             }
             .sticker-cell.show-cut-line {
                 outline: none !important;
@@ -595,7 +609,7 @@
     </nav>
 
     <!-- 鏡頭掃描條碼彈窗 (Modal) -->
-    <div id="scanner-modal" class="fixed inset-0 bg-slate-900/70 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4">
+    <div id="scanner-modal" class="no-print fixed inset-0 bg-slate-900/70 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4">
         <div class="bg-white rounded-2xl shadow-2xl max-w-md w-full overflow-hidden border border-slate-200">
             <div class="px-4 py-3 bg-slate-900 text-white flex items-center justify-between">
                 <div class="flex items-center gap-2 font-bold text-sm">
@@ -633,7 +647,7 @@
     </div>
 
     <!-- 常用貨品／配方模板庫彈窗 (Modal) -->
-    <div id="templates-modal" class="fixed inset-0 bg-slate-900/70 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4">
+    <div id="templates-modal" class="no-print fixed inset-0 bg-slate-900/70 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4">
         <div class="bg-white rounded-2xl shadow-2xl max-w-lg w-full overflow-hidden border border-slate-200">
             <div class="px-4 py-3 bg-amber-600 text-white flex items-center justify-between">
                 <div class="font-bold text-sm flex items-center gap-1.5">
@@ -668,7 +682,7 @@
     </div>
 
     <!-- 提示訊息 Toast -->
-    <div id="toast" class="fixed bottom-16 lg:bottom-5 right-5 bg-slate-900 text-white px-4 py-2.5 rounded-xl shadow-lg text-sm font-medium opacity-0 translate-y-4 pointer-events-none transition-all duration-300 z-50">
+    <div id="toast" class="no-print fixed bottom-16 lg:bottom-5 right-5 bg-slate-900 text-white px-4 py-2.5 rounded-xl shadow-lg text-sm font-medium opacity-0 translate-y-4 pointer-events-none transition-all duration-300 z-50">
         <span id="toast-msg">操作成功</span>
     </div>
 
@@ -1894,7 +1908,7 @@
                     const sheet = document.createElement('div');
                     sheet.className = 'print-sheet';
                     sheet.style.width = `${g.cellW}mm`;
-                    sheet.style.height = `${g.cellH}mm`;
+                    sheet.style.height = `${Math.max(1, g.cellH - 0.35)}mm`;
 
                     const badge = document.createElement('div');
                     badge.className = 'page-badge no-print';
@@ -1902,25 +1916,26 @@
                     sheet.appendChild(badge);
 
                     const cell = createStickerCellDOM(ticket, g, 0);
+                    cell.style.height = `${Math.max(1, g.cellH - 0.35)}mm`;
                     sheet.appendChild(cell);
                     els.pagesContainer.appendChild(sheet);
                 });
             } else {
-                const skipCount = Math.max(0, g.startCell - 1);
+                const pageCap = g.cols * g.rows;
+                const skipCount = Math.min(pageCap - 1, Math.max(0, g.startCell - 1));
                 const paddedSlots = [];
                 for (let s = 0; s < skipCount; s++) {
                     paddedSlots.push({ isEmpty: true });
                 }
                 tickets.forEach(t => paddedSlots.push(t));
 
-                const pageCap = g.cols * g.rows;
                 const pageCount = Math.ceil(paddedSlots.length / pageCap);
 
                 for (let p = 0; p < pageCount; p++) {
                     const sheet = document.createElement('div');
                     sheet.className = 'print-sheet';
                     sheet.style.width = '210mm';
-                    sheet.style.height = '297mm';
+                    sheet.style.height = '296.8mm';
                     sheet.style.padding = `${g.marginY}mm ${g.marginX}mm`;
 
                     const pageSlice = paddedSlots.slice(p * pageCap, (p + 1) * pageCap);
