@@ -444,6 +444,10 @@
                             <div>A4 防切邊 40格 (50×28.5)</div>
                             <div class="text-[10px] font-normal opacity-80">4欄×10列 上下留白6mm不切頂字</div>
                         </button>
+                        <button type="button" data-preset="a4-40-spaced" class="preset-btn py-2 px-2 text-xs font-semibold rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 text-left transition-all">
+                            <div>A4 40格 寬邊距防壓線 (46×26)</div>
+                            <div class="text-[10px] font-normal opacity-80">4欄×10列 四周留白防壓線</div>
+                        </button>
                         <button type="button" data-preset="a4-52.5x29.7" class="preset-btn py-2 px-2 text-xs font-semibold rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 text-left transition-all">
                             <div>A4 模切 40格 (52.5×29.7)</div>
                             <div class="text-[10px] font-normal opacity-80">4欄×10列 模切貼紙滿版對位</div>
@@ -452,10 +456,15 @@
                             <div>A4 標準 50×30mm</div>
                             <div class="text-[10px] font-normal opacity-80">4欄×9列 (每頁36格)</div>
                         </button>
-                        <button type="button" data-preset="thermal-40x25" class="preset-btn py-2 px-2 text-xs font-semibold rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 text-left transition-all">
-                            <div>熱感應機 40×25mm</div>
-                            <div class="text-[10px] font-normal opacity-80">單張連續捲紙模式</div>
+                        <button type="button" data-preset="thermal-40x25" class="preset-btn col-span-2 py-2 px-2 text-xs font-semibold rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 text-left transition-all">
+                            <div>熱感應機 40×25mm（單張連續捲紙模式）</div>
+                            <div class="text-[10px] font-normal opacity-80">適合熱感應條碼標籤機單張列印</div>
                         </button>
+                    </div>
+
+                    <!-- 規格說明提示框（對齊 52.5×29.7mm 標準滿版 40 格說明） -->
+                    <div id="preset-spec-note" class="mt-2 p-2.5 bg-amber-50/90 border border-amber-200/80 rounded-lg text-[11px] leading-relaxed text-amber-900">
+                        <strong class="font-bold">52.5×29.7mm 標準滿版 40 格：</strong>4 欄 × 52.5mm = <strong class="font-bold">210mm</strong>，10 列 × 29.7mm = <strong class="font-bold">297mm</strong>，剛好 100% 滿版鋪滿整張 A4 紙（Avery / 常見 40 格不乾膠貼紙標準規格）。每格內部已保留安全內邊距，確保條碼與文字絕不貼邊。
                     </div>
 
                     <!-- 已記住的自訂尺寸 (mm / inch) 列表 -->
@@ -876,10 +885,11 @@
         let isScanProcessing = false;
 
         const LAYOUT_PRESETS = {
-            'a4-40-safe':   { mode: 'a4', cols: 4, rows: 10, cellW: 50.0, cellH: 28.5, gapX: 0, gapY: 0 },
-            'a4-52.5x29.7': { mode: 'a4', cols: 4, rows: 10, cellW: 52.5, cellH: 29.7, gapX: 0, gapY: 0 },
-            'a4-50x30':     { mode: 'a4', cols: 4, rows: 9,  cellW: 50.0, cellH: 30.0, gapX: 1, gapY: 1 },
-            'thermal-40x25':{ mode: 'thermal', cols: 1, rows: 1, cellW: 40.0, cellH: 25.0, gapX: 0, gapY: 0 }
+            'a4-40-safe':   { mode: 'a4', cols: 4, rows: 10, cellW: 50.0, cellH: 28.5, gapX: 0, gapY: 0, note: '<strong>50×28.5mm 防切邊 40 格：</strong>4 欄 × 50mm = <strong>200mm</strong>，10 列 × 28.5mm = <strong>285mm</strong>，上下自動保留 6mm 安全白邊，避免一般打印機頂邊切走第一行文字。' },
+            'a4-40-spaced': { mode: 'a4', cols: 4, rows: 10, cellW: 46.0, cellH: 26.0, gapX: 4, gapY: 2.5, note: '<strong>46×26mm 寬邊距防壓線 40 格：</strong>4 欄 × 10 列，格與格之間保留清晰白邊間距，確保條碼與文字絕不壓到貼紙刀模線。' },
+            'a4-52.5x29.7': { mode: 'a4', cols: 4, rows: 10, cellW: 52.5, cellH: 29.7, gapX: 0, gapY: 0, note: '<strong>52.5×29.7mm 標準滿版 40 格：</strong>4 欄 × 52.5mm = <strong>210mm</strong>，10 列 × 29.7mm = <strong>297mm</strong>，剛好 100% 滿版鋪滿整張 A4 紙（Avery / 常見 40 格不乾膠貼紙標準規格）。每格內部已保留安全內邊距，確保條碼與文字絕不貼邊。' },
+            'a4-50x30':     { mode: 'a4', cols: 4, rows: 9,  cellW: 50.0, cellH: 30.0, gapX: 1, gapY: 1, note: '<strong>50×30mm 標準 36 格：</strong>4 欄 × 9 列 = 每頁 36 格，適合標準 50×30mm 模切貼紙紙。' },
+            'thermal-40x25':{ mode: 'thermal', cols: 1, rows: 1, cellW: 40.0, cellH: 25.0, gapX: 0, gapY: 0, note: '<strong>40×25mm 熱感應機單張模式：</strong>專為熱感應條碼標籤機設計，逐張輸出精準尺寸，無多餘空白頁。' }
         };
 
         const els = {
@@ -1282,6 +1292,11 @@
                     ? 'preset-btn py-2 px-2 text-xs font-semibold rounded-lg border-2 border-indigo-600 bg-indigo-50 text-indigo-700 text-left transition-all'
                     : 'preset-btn py-2 px-2 text-xs font-semibold rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 text-left transition-all';
             });
+
+            const noteEl = document.getElementById('preset-spec-note');
+            if (noteEl && p.note) {
+                noteEl.innerHTML = p.note;
+            }
 
             document.getElementById('skip-cells-box')?.classList.toggle('hidden', currentMode === 'thermal');
             if (!silent) renderAll();
@@ -2702,7 +2717,7 @@
             loadTemplates();
             const restored = loadStateFromLocal();
             if (!restored) {
-                applyLayoutPreset('a4-40-safe', true);
+                applyLayoutPreset('a4-52.5x29.7', true);
             }
             renderRowsList();
             syncRowsToTextarea();
